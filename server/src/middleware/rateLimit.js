@@ -39,7 +39,7 @@ let lastSweep = 0;
  * @param {string} opts.name     appears in the bucket key, so two limiters on
  *                               the same route do not share a counter
  */
-function rateLimit({ limit, windowMs, name }) {
+function rateLimit({ limit, windowMs, name, keyBy = null }) {
   return (req, res, next) => {
     const now = Date.now();
     // Amortised cleanup rather than a timer: no interval to leak in tests, and
@@ -49,7 +49,12 @@ function rateLimit({ limit, windowMs, name }) {
     // req.ip honours `trust proxy: 1`, so this is the client address from the
     // load balancer's X-Forwarded-For rather than the balancer itself. Trusting
     // the whole chain would let a caller forge the key and evade the limit.
-    const key = `${name}:${req.ip || 'unknown'}`;
+    //
+    // `keyBy` replaces the address with another unit. Extraction keys by
+    // tenant: its cost is a firm's model spend, and a firm rotating addresses
+    // must not get a fresh allowance for each one.
+    const unit = keyBy ? keyBy(req) : null;
+    const key = `${name}:${unit || req.ip || 'unknown'}`;
     let b = buckets.get(key);
     if (!b || b.resetAt <= now) {
       b = { count: 0, resetAt: now + windowMs };

@@ -222,6 +222,10 @@ test('the policy set of every pre-existing table is unchanged by migration 010',
     'deal_documents.tenant_isolation',
     'deals.owner_access',
     'deals.tenant_isolation',
+    // Added by migration 013 through apply_tenant_isolation(): extraction runs
+    // and their reviews are tenant data like the documents they read.
+    'document_extractions.owner_access',
+    'document_extractions.tenant_isolation',
     'firm_defaults.owner_access',
     'firm_defaults.tenant_isolation',
     // Added by migration 011. Deliberately NOT tenant_isolation: looking a

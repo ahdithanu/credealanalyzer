@@ -130,3 +130,35 @@ test('a list that cannot load says so instead of claiming there are no documents
   expect(text(container)).not.toMatch(/No documents uploaded/);
   unmount();
 });
+
+test('Review opens a document with text, and is not offered for a scan', async () => {
+  const docs = [
+    { id: 'doc-text', dealId: 'deal-1', filename: 'om.pdf', pageCount: 3, byteSize: 900, textLayer: 'present' },
+    { id: 'doc-scan', dealId: 'deal-1', filename: 'scan.pdf', pageCount: 1, byteSize: 900, textLayer: 'absent' },
+  ];
+  const { DealDocuments } = await loadMultiTenant(() => json(200, { documents: docs }));
+  const opened = [];
+  const { container, unmount } = renderScreen(<DealDocuments dealId="deal-1" onOpenReview={(d) => opened.push(d.id)} />);
+  try {
+    await flush();
+    const reviews = [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Review');
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0].getAttribute('aria-label')).toMatch(/om\.pdf/);
+    await act(async () => { reviews[0].dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(opened).toEqual(['doc-text']);
+  } finally {
+    unmount();
+  }
+});
+
+test('without a review handler, the panel offers no Review action', async () => {
+  const docs = [{ id: 'doc-text', dealId: 'deal-1', filename: 'om.pdf', pageCount: 3, byteSize: 900, textLayer: 'present' }];
+  const { DealDocuments } = await loadMultiTenant(() => json(200, { documents: docs }));
+  const { container, unmount } = renderScreen(<DealDocuments dealId="deal-1" />);
+  try {
+    await flush();
+    expect([...container.querySelectorAll('button')].filter((b) => b.textContent === 'Review')).toHaveLength(0);
+  } finally {
+    unmount();
+  }
+});

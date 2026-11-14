@@ -25,6 +25,7 @@
     "markets": "node scripts/markets.mjs",
     "edgar": "node scripts/edgar.mjs",
     "eval": "node scripts/eval.mjs",
-    "extract-model": "NODE_USE_ENV_PROXY=1 node scripts/extract-model.mjs"
+    "extract-model": "NODE_USE_ENV_PROXY=1 node scripts/extract-model.mjs",
+    "vendor-extraction": "node scripts/vendor-extraction.mjs"
   }
 }

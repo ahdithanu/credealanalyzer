@@ -556,9 +556,10 @@ Each track has its own notes:
   so this shows the mechanism works, not how well it does on a new layout.
   More than half of answered fields are indeterminate.
 
-Not wired yet: the server endpoint that runs extraction on an uploaded
-document and feeds the review screen. It needs the model key, so it waits for
-the next round.
+Since wired: the server endpoint that runs extraction on an uploaded
+document, stores the run, and feeds the review screen, with review rules
+enforced server-side. See `docs/extraction-endpoint.md`. It is tested only
+against a fake transport; it has not been run against the model.
 
 ## Status
 

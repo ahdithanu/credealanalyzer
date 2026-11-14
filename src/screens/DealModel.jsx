@@ -76,7 +76,7 @@ const SIZING_TESTS = [
 const share = (part, whole) =>
   Number.isFinite(part) && Number.isFinite(whole) && whole !== 0 ? part / whole : null;
 
-export default function DealModel({ deal, onChange, posture, onPosture }) {
+export default function DealModel({ deal, onChange, posture, onPosture, onOpenReview }) {
   const [group, setGroup] = useState('financing');
 
   const model = useMemo(() => runModel(deal), [deal]);
@@ -309,7 +309,7 @@ export default function DealModel({ deal, onChange, posture, onPosture }) {
       {/* Only with a server: documents live in the tenant's database, and in
           single-user mode there is nowhere to put one. No placeholder list is
           shown instead, because a fake document is a fabricated source. */}
-      {isMultiTenant() && deal?.id && <DealDocuments dealId={deal.id} />}
+      {isMultiTenant() && deal?.id && <DealDocuments dealId={deal.id} onOpenReview={onOpenReview} />}
     </div>
   );
 }
@@ -702,7 +702,7 @@ const sizeText = (bytes) => (Number.isFinite(bytes)
  * intake only, and the list says what was stored, including when a PDF had no
  * text layer at all.
  */
-export function DealDocuments({ dealId }) {
+export function DealDocuments({ dealId, onOpenReview }) {
   // null until the server has answered: an empty array would claim the deal
   // has no documents before anyone has asked.
   const [docs, setDocs] = useState(null);
@@ -774,6 +774,16 @@ export function DealDocuments({ dealId }) {
                 <span className="chip warn" title="No page has a text layer. Nothing was OCR'd, so there is no text to extract.">
                   no text layer
                 </span>
+              )}
+              {onOpenReview && d.textLayer !== 'absent' && (
+                <button
+                  className="btn ghost"
+                  style={{ height: '22px', fontSize: '11.5px' }}
+                  onClick={() => onOpenReview(d)}
+                  aria-label={`Extract and review ${d.filename ?? 'document'}`}
+                >
+                  Review
+                </button>
               )}
             </div>
           ))}

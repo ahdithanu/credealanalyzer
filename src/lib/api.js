@@ -182,6 +182,40 @@ export const api = {
   /** One document with its per-page text: contract C1. */
   getDocument: (dealId, docId) => request(
     `/api/deals/${encodeURIComponent(dealId)}/documents/${encodeURIComponent(docId)}`),
+
+  /**
+   * Run the extractor over a document. Slow (a model call over the whole
+   * document) and paid. Resolves to the stored run: { id, predictions (C2),
+   * error, review, reviewVersion, ... }. Refused with an ApiError whose code
+   * says why: extraction_not_configured (no API key on the server),
+   * no_text_layer (scanned PDF), extraction_in_progress, extraction_rate_limited.
+   */
+  extractDocument: (dealId, docId) => request(
+    `${extractionsPath(dealId, docId)}`, { method: 'POST' }),
+
+  /**
+   * The newest run for a document, or null when there is none yet. null is
+   * "never extracted", which the caller must not show as "nothing found".
+   */
+  getLatestExtraction: (dealId, docId) => request(`${extractionsPath(dealId, docId)}/latest`)
+    .catch((err) => {
+      if (err instanceof ApiError && err.status === 404 && err.code === 'no_extraction') return null;
+      throw err;
+    }),
+
+  /**
+   * Save a review (contract C4) made from `version`. A save from a stale
+   * version is refused (code review_version_conflict) rather than overwriting
+   * someone else's decisions.
+   */
+  saveExtractionReview: (dealId, docId, extractionId, review, version) => request(
+    `${extractionsPath(dealId, docId)}/${encodeURIComponent(extractionId)}/review`, {
+      method: 'PUT', body: { review, version },
+    }),
 };
+
+function extractionsPath(dealId, docId) {
+  return `/api/deals/${encodeURIComponent(dealId)}/documents/${encodeURIComponent(docId)}/extractions`;
+}
 
 export const __internals = { request };

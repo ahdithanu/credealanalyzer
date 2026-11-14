@@ -18,6 +18,7 @@
     "duo": "node src/admin/duo.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "express": "^4.21.2",
     "pdfjs-dist": "6.4.299",
     "pg": "^8.13.1"

@@ -105,3 +105,34 @@ test('in single-user mode the document methods refuse rather than invent', async
   await expect(api.uploadDocument('deal-1', fixtureFile())).rejects.toMatchObject({ code: 'no_api' });
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+// ── extraction ──────────────────────────────────────────────────────────────
+
+test('extractDocument POSTs to the document\'s extractions with the CSRF token', async () => {
+  const { api, setCsrfToken, calls } = await loadApi(() => json(201, { id: 'run-1', predictions: {} }));
+  setCsrfToken('csrf-abc');
+  const out = await api.extractDocument('deal-1', 'doc-1');
+  expect(out.id).toBe('run-1');
+  expect(calls[0].url).toBe(`${API}/api/deals/deal-1/documents/doc-1/extractions`);
+  expect(calls[0].init.method).toBe('POST');
+  expect(calls[0].init.headers['x-csrf-token']).toBe('csrf-abc');
+});
+
+test('getLatestExtraction is null only for "never extracted", and throws for anything else', async () => {
+  let { api } = await loadApi(() => json(404, { error: 'no_extraction' }));
+  expect(await api.getLatestExtraction('deal-1', 'doc-1')).toBeNull();
+
+  // A missing document is not "never extracted".
+  ({ api } = await loadApi(() => json(404, { error: 'not_found' })));
+  const err = await api.getLatestExtraction('deal-1', 'doc-1').catch((e) => e);
+  expect(err.code).toBe('not_found');
+});
+
+test('saveExtractionReview PUTs the review with the version it was made from', async () => {
+  const { api, calls } = await loadApi(() => json(200, { id: 'run-1', reviewVersion: 4 }));
+  const review = { capRate: { status: 'confirmed', value: 6.25, original: 6.25, origin: 'extracted' } };
+  await api.saveExtractionReview('deal-1', 'doc-1', 'run-1', review, 3);
+  expect(calls[0].url).toBe(`${API}/api/deals/deal-1/documents/doc-1/extractions/run-1/review`);
+  expect(calls[0].init.method).toBe('PUT');
+  expect(JSON.parse(calls[0].init.body)).toEqual({ review, version: 3 });
+});

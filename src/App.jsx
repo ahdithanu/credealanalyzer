@@ -22,6 +22,7 @@ import Sensitivity from './screens/Sensitivity';
 import MarketIntelligence from './screens/MarketIntelligence';
 import ICMemo from './screens/ICMemo';
 import DocumentReview from './screens/DocumentReview';
+import LiveDocumentReview from './screens/LiveDocumentReview';
 
 const VIEWS = [
   { key: 'pipeline', label: 'Pipeline',     Icon: List },
@@ -81,10 +82,10 @@ export function blankDeal() {
 
 /**
  * `documentReview`, when given, is { document, predictions, otherSources?,
- * onApply? } for one real uploaded document (contracts C1 and C2). It is the
- * only way the Document review screen is reached: there is no extraction
- * endpoint yet, so index.jsx passes nothing and the rail shows no such button.
- * No sample document is ever substituted. See docs/document-review.md.
+ * onApply? } for one real uploaded document (contracts C1 and C2): the
+ * prop-driven entry point tests use. In the running app the screen is reached
+ * from a deal's Documents panel, which opens LiveDocumentReview against the
+ * server. No sample document is ever substituted. See docs/document-review.md.
  */
 export default function App({ documentReview = null } = {}) {
   const [deals, setDeals] = useState([]);
@@ -98,6 +99,8 @@ export default function App({ documentReview = null } = {}) {
   const [view, setView] = useState('pipeline');
   const [selectedId, setSelectedId] = useState(null);
   const [posture, setPosture] = useState('form');
+  // The uploaded document open for review, as { dealId, docId }, or null.
+  const [reviewTarget, setReviewTarget] = useState(null);
   const session = useSession();
 
   // ── Hydration ────────────────────────────────────────────────────────────
@@ -229,7 +232,7 @@ export default function App({ documentReview = null } = {}) {
   );
 
   const notices = statusNotices({ ...storageState, rejectedWaterfalls, unreadableDeals });
-  const showDocuments = view === 'documents' && Boolean(documentReview);
+  const showDocuments = view === 'documents' && Boolean(documentReview || reviewTarget);
   const needsDeal = view !== 'pipeline' && !showDocuments && !selected;
 
   // ── The gate ─────────────────────────────────────────────────────────────
@@ -262,7 +265,7 @@ export default function App({ documentReview = null } = {}) {
             <Icon size={16} />
           </button>
         ))}
-        {documentReview && (
+        {(documentReview || reviewTarget) && (
           <button
             className={`rail-btn ${view === 'documents' ? 'on' : ''}`}
             title="Document review"
@@ -335,7 +338,14 @@ export default function App({ documentReview = null } = {}) {
 
         <main className={`content${view === "memo" ? " flush" : ""}`}>
           {showDocuments ? (
-            <DocumentReview {...documentReview} />
+            documentReview ? <DocumentReview {...documentReview} /> : (
+              <LiveDocumentReview
+                dealId={reviewTarget.dealId}
+                docId={reviewTarget.docId}
+                deal={deals.find((d) => d.id === reviewTarget.dealId) || null}
+                onApplyDeal={updateDeal}
+              />
+            )
           ) : !deals.length ? (
             <div className="empty">
               No deals yet. Create one to begin underwriting.
@@ -345,7 +355,13 @@ export default function App({ documentReview = null } = {}) {
           ) : view === 'pipeline' ? (
             <Pipeline deals={deals} onOpen={openDeal} onExport={() => exportDealsCSV(deals)} />
           ) : view === 'model' ? (
-            <DealModel deal={selected} onChange={updateDeal} posture={posture} onPosture={setPosture} />
+            <DealModel
+              deal={selected}
+              onChange={updateDeal}
+              posture={posture}
+              onPosture={setPosture}
+              onOpenReview={(doc) => { setReviewTarget({ dealId: selected.id, docId: doc.id }); setView('documents'); }}
+            />
           ) : view === 'cashflow' ? (
             <CashFlow deal={selected} />
           ) : view === 'waterfall' ? (
