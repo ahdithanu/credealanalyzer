@@ -291,6 +291,76 @@ difficulty, not an estimate**. The four reasons above apply, and these as well:
 tableReader beats both degenerates on their weak axis: coverage 0.800 against
 abstainAlways's 0.000, hallucination 0.018 against guessAlways's 1.000.
 
+### What this eval can see
+
+Every rate above is a count over a small denominator, so before reading any
+change as an improvement, read what a change would have to be to be visible.
+`src/extraction/power.js` computes these; the intervals quoted in the table
+were originally worked by hand and a test now holds the two in step.
+
+| Rate | Observed | 95% interval | Smallest change this set can resolve |
+| --- | --- | --- | --- |
+| holdout coverage | 0.800 (32/40) | 0.652–0.895 | **0.262** |
+| holdout accuracy | 1.000 (32/32) | 0.893–1.000 | **0.158** |
+| holdout hallucination | 0.018 (1/56) | 0.003–0.094 | **0.114** |
+| dev coverage | 0.831 (64/77) | 0.732–0.899 | 0.175 |
+| dev accuracy | 1.000 (64/64) | 0.943–1.000 | 0.082 |
+| dev hallucination | 0.000 (0/115) | 0.000–0.032 | 0.047 |
+
+**The holdout cannot resolve anything smaller than eleven to twenty-six
+points.** A version that moved coverage from 0.800 to 0.850 has not been shown
+to have moved it at all. Treat any version-to-version difference on this corpus
+as unmeasured unless it clears the figure in the last column, or unless the
+paired test below settles it.
+
+Buying resolution costs labels, and the price is steep: detecting a five-point
+change around 0.8 needs about **1,005** stated fields against the holdout's 40,
+and a ten-point change needs about **252**. That is the real argument for more
+filings, and it is an argument about labelling effort, not about compute.
+
+#### Comparing two versions is cheaper than it looks
+
+Two extractors scored on the same items are a *paired* comparison, and the
+table above is the conservative unpaired figure. `mcnemarExact(b, c)` takes the
+discordant counts — items one got right and the other wrong, and the reverse —
+and ignores every item they agreed on, which is what lets it resolve a smaller
+difference. Use the table when comparing against an outside number; use McNemar
+when comparing two versions run over the same set.
+
+It is still unforgiving at this scale. Five disagreements can never reach
+significance, however they split: even 5–0 is p = 0.0625. Six settle it only if
+all six go one way. Forty discordant fields need a net of fourteen.
+
+#### Why there is no run-to-run noise figure
+
+The obvious way to measure an eval's noise is to run it twice. Here that
+reports **zero**, always, by construction: tableReader is a deterministic parser
+over fixed documents and fixed labels.
+
+A noise check answering 0.000 would certify that every one-field wobble on a
+12-property holdout is signal, and it would do so in good faith. That is this
+project's recurring failure in its most refined form — a control reporting
+success without observing the thing it names — so `power.js` deliberately
+exports no such function, and a test asserts none appears.
+
+The noise that is actually present is sampling noise, which the table above
+quantifies, and labelling noise, which the eval measures directly by scoring an
+`(alternate labels)` set from the disputable labels rather than estimating it.
+A third source, model sampling, becomes real the moment a model-based extractor
+runs, and will have to be measured then; it is not measured here because
+nothing stochastic has yet run.
+
+#### A note on the boundary
+
+An accuracy of 32/32 is not evidence that the true rate is 1.0 — its interval
+runs down to 0.893. The textbook formula computes variance from the observed
+rate and so answers 0.000 at a boundary, claiming the eval can resolve any
+change at all precisely where it has seen the least. Two rows above are at a
+boundary, so this is not hypothetical. `minimumDetectableEffect` therefore
+computes variance at the Wilson centre for an observed rate, which is why
+32/32 reports 0.158 rather than 0.000. Pass `assumed: true` to turn that off
+when planning against a rate nobody has observed.
+
 **What the holdout found:**
 
 - **A grounded hallucination.** For "1322 North —Auburn, AL", tableReader
@@ -575,7 +645,13 @@ against a fake transport; it has not been run against the model.
 - [x] v2: the four defects above, scored on a fresh holdout draw (holdout2)
 - [x] v3: footnote-cell column shift; scored on a pre-registered fifth filing it had never seen (coverage 0.000)
 - [x] Model-based extractor pre-registered (e304b71) and built; mutation-checked
+- [x] Resolution: Wilson intervals and a minimum detectable effect beside every
+      rate, with the boundary case and the deterministic-noise trap handled
+      — `src/extraction/power.js`
 - [ ] Run it: needs `CREDEALANALYZER_ANTHROPIC_API_KEY` in the environment (see above)
+- [ ] Enough labels to hillclimb honestly: the holdout resolves 0.11-0.26, so
+      no optimisation loop should be run against it yet (~1,005 stated fields
+      to see five points; the corpus has 40)
 - [ ] Freeze its prompt, then the pre-registered sixth filing as its holdout
 - [ ] A second labeller on a subset, to measure label agreement
 - [ ] Real OMs

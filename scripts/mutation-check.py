@@ -21,6 +21,20 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    (X + "power.js", "const pVar = assumed ? p : (p * n + z2 / 2) / (n + z2);",
+     "const pVar = p;", "a boundary rate claims perfect sensitivity (MDE 0.000 at 32/32)"),
+    (X + "power.js", "if (!Number.isFinite(n) || n <= 0) return null;\n  if (!Number.isFinite(p) || p < 0 || p > 1) throw new Error(`p out of range: ${p}`);",
+     "if (!Number.isFinite(n) || n <= 0) return 0;\n  if (!Number.isFinite(p) || p < 0 || p > 1) throw new Error(`p out of range: ${p}`);",
+     "an empty set reports a detectable effect of 0 instead of null"),
+    (X + "power.js", "  for (let k = Math.floor(d / 2); k >= 0; k--) {",
+     "  for (let k = 0; k <= Math.floor(d / 2); k++) {",
+     "smallest significant flip returns the largest net difference instead"),
+    (X + "power.js", "if (d === 0) return { p: 1, b, c, discordant: 0 };",
+     "if (d === 0) return { p: 0, b, c, discordant: 0 };",
+     "two identical extractors read as a significant difference"),
+    (X + "power.js", "  const lo = Math.max(0, centre - spread);\n  const hi = Math.min(1, centre + spread);",
+     "  const lo = p - spread;\n  const hi = p + spread;",
+     "the interval leaves [0,1] and stops meaning anything at the edges"),
     (X + "text.js", "if ((text === '%' || text === ')' || text === ')%') && cells.length) {",
      "if (false) {", "percent sign stays detached from its number"),
     (X + "text.js", "s = s.replace(/<ix:header\\b[\\s\\S]*?<\\/ix:header>/gi, '');",
