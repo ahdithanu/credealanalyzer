@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { List, Calculator, Table, Split, TrendingUp, Map, FileText, Plus, Download, AlertTriangle } from 'lucide-react';
+import { List, Calculator, Table, Split, TrendingUp, Map, FileText, FileSearch, Plus, Download, AlertTriangle } from 'lucide-react';
 
 import './ui/theme.css';
 import { calculateMetrics } from './lib/finance';
@@ -21,6 +21,8 @@ import Waterfall from './screens/Waterfall';
 import Sensitivity from './screens/Sensitivity';
 import MarketIntelligence from './screens/MarketIntelligence';
 import ICMemo from './screens/ICMemo';
+import DocumentReview from './screens/DocumentReview';
+import LiveDocumentReview from './screens/LiveDocumentReview';
 
 const VIEWS = [
   { key: 'pipeline', label: 'Pipeline',     Icon: List },
@@ -78,7 +80,14 @@ export function blankDeal() {
   };
 }
 
-export default function App() {
+/**
+ * `documentReview`, when given, is { document, predictions, otherSources?,
+ * onApply? } for one real uploaded document (contracts C1 and C2): the
+ * prop-driven entry point tests use. In the running app the screen is reached
+ * from a deal's Documents panel, which opens LiveDocumentReview against the
+ * server. No sample document is ever substituted. See docs/document-review.md.
+ */
+export default function App({ documentReview = null } = {}) {
   const [deals, setDeals] = useState([]);
   const [hydrated, setHydrated] = useState(false);
   // Load and write failures are separate facts. Folding them into one `error`
@@ -90,6 +99,8 @@ export default function App() {
   const [view, setView] = useState('pipeline');
   const [selectedId, setSelectedId] = useState(null);
   const [posture, setPosture] = useState('form');
+  // The uploaded document open for review, as { dealId, docId }, or null.
+  const [reviewTarget, setReviewTarget] = useState(null);
   const session = useSession();
 
   // ── Hydration ────────────────────────────────────────────────────────────
@@ -221,7 +232,8 @@ export default function App() {
   );
 
   const notices = statusNotices({ ...storageState, rejectedWaterfalls, unreadableDeals });
-  const needsDeal = view !== 'pipeline' && !selected;
+  const showDocuments = view === 'documents' && Boolean(documentReview || reviewTarget);
+  const needsDeal = view !== 'pipeline' && !showDocuments && !selected;
 
   // ── The gate ─────────────────────────────────────────────────────────────
   //
@@ -253,13 +265,22 @@ export default function App() {
             <Icon size={16} />
           </button>
         ))}
+        {(documentReview || reviewTarget) && (
+          <button
+            className={`rail-btn ${view === 'documents' ? 'on' : ''}`}
+            title="Document review"
+            onClick={() => setView('documents')}
+          >
+            <FileSearch size={16} />
+          </button>
+        )}
         <span className="rail-sp" />
         <button className="rail-btn" title="New deal" onClick={newDeal}><Plus size={16} /></button>
       </nav>
 
       <div className="main">
         <header className="topbar">
-          <h1>{view === 'pipeline' ? 'Pipeline' : selected?.name ?? 'Deal Model'}</h1>
+          <h1>{view === 'pipeline' ? 'Pipeline' : showDocuments ? 'Document review' : selected?.name ?? 'Deal Model'}</h1>
           {view !== 'pipeline' && selected && (
             <span className="sub">
               {selected.location} · {propertyTypes[selected.propertyType]?.name} · {selected.program}
@@ -316,7 +337,16 @@ export default function App() {
         ))}
 
         <main className={`content${view === "memo" ? " flush" : ""}`}>
-          {!deals.length ? (
+          {showDocuments ? (
+            documentReview ? <DocumentReview {...documentReview} /> : (
+              <LiveDocumentReview
+                dealId={reviewTarget.dealId}
+                docId={reviewTarget.docId}
+                deal={deals.find((d) => d.id === reviewTarget.dealId) || null}
+                onApplyDeal={updateDeal}
+              />
+            )
+          ) : !deals.length ? (
             <div className="empty">
               No deals yet. Create one to begin underwriting.
             </div>
@@ -325,7 +355,13 @@ export default function App() {
           ) : view === 'pipeline' ? (
             <Pipeline deals={deals} onOpen={openDeal} onExport={() => exportDealsCSV(deals)} />
           ) : view === 'model' ? (
-            <DealModel deal={selected} onChange={updateDeal} posture={posture} onPosture={setPosture} />
+            <DealModel
+              deal={selected}
+              onChange={updateDeal}
+              posture={posture}
+              onPosture={setPosture}
+              onOpenReview={(doc) => { setReviewTarget({ dealId: selected.id, docId: doc.id }); setView('documents'); }}
+            />
           ) : view === 'cashflow' ? (
             <CashFlow deal={selected} />
           ) : view === 'waterfall' ? (
