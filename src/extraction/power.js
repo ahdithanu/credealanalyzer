@@ -206,6 +206,66 @@ export function smallestSignificantFlip(d, alpha = 0.05) {
   return null;
 }
 
+/**
+ * The resolution of each rate in a `scoreCorpus` result.
+ *
+ * Takes the metrics object the scorer returns and answers, per rate, how small
+ * a change that rate could have shown. Pairing it with the rate at the point of
+ * printing is the whole intent: a coverage of 0.800 means something different
+ * when the set could have resolved 0.05 than when it could only have resolved
+ * 0.26, and a reader given the first number without the second will reliably
+ * over-read it.
+ *
+ * Denominators come from the counts rather than being passed in, because the
+ * denominator IS the thing that varies and asking a caller to supply it is
+ * asking them to get it wrong. Two of these are properties of the set and two
+ * of the extractor:
+ *
+ *   coverage, hallucinationRate — fixed by the labels, same for every extractor
+ *   answerAccuracy, groundedness — depend on how much this extractor answered
+ *
+ * A rate that is null (no denominator) resolves to null here too, never to a
+ * number, for the same reason `score.js` returns null rather than 0.
+ *
+ * @param {Object} metrics a `scoreCorpus` return value
+ * @returns {Object} rate name -> {k, n, p, interval, mde} | null
+ */
+export function rateResolution(metrics = {}, { alpha = 0.05, power = 0.8 } = {}) {
+  const c = metrics.counts || {};
+  const n0 = (v) => (Number.isFinite(v) ? v : 0);
+  const hit = n0(c.hit);
+  const error = n0(c.error);
+  const miss = n0(c.miss);
+  const hallucination = n0(c.hallucination);
+  const correctAbstention = n0(c.correct_abstention);
+
+  const answered = hit + error;
+  const stated = answered + miss;
+  const absent = hallucination + correctAbstention;
+
+  const groundedChecked = n0(metrics.groundedChecked);
+  // `groundedTrue` when the scorer supplies it; otherwise recovered from the
+  // rate, which is exact because the rate is a quotient of these two integers.
+  const groundedTrue = Number.isFinite(metrics.groundedTrue)
+    ? metrics.groundedTrue
+    : Math.round(n0(metrics.groundedness) * groundedChecked);
+
+  const cell = (k, n) => {
+    if (n <= 0) return null;
+    const interval = wilsonInterval(k, n);
+    return { k, n, p: interval.p, interval, mde: minimumDetectableEffect({ p: interval.p, n, alpha, power }) };
+  };
+
+  return {
+    answerAccuracy: cell(hit, answered),
+    coverage: cell(answered, stated),
+    hallucinationRate: cell(hallucination, absent),
+    groundedness: metrics.groundedness === null || metrics.groundedness === undefined
+      ? null
+      : cell(groundedTrue, groundedChecked),
+  };
+}
+
 /** Formats an interval the way the results table prints it. */
 export function formatInterval(interval, places = 3) {
   if (!interval) return 'null';

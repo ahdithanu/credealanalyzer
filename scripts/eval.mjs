@@ -25,7 +25,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertLabelled } from '../src/extraction/edgar.js';
 import { assertDrawn, assertCompleteLabels, verifyEvidence, corpusItems } from '../src/extraction/labels.js';
 import { htmlToText, pageReader } from '../src/extraction/text.js';
@@ -36,6 +36,7 @@ import { extractFromFiling as extractV1 } from '../src/extraction/tableReaderV1.
 import { extractFromFiling as extractV2 } from '../src/extraction/tableReaderV2.js';
 import { MODEL, parseRecord } from '../src/extraction/modelExtractor.js';
 import { readConsistency } from '../src/extraction/readCheck.js';
+import { rateResolution } from '../src/extraction/power.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CORPUS = join(ROOT, 'corpus/edgar');
@@ -167,6 +168,10 @@ function run() {
         ece: corpus.calibration.ece,
         calibrationBuckets: corpus.calibration.buckets,
         counts: corpus.counts,
+        // How small a change each rate above could have shown. Carried in the
+        // report rather than computed at print time so that --json diffs
+        // between runs can see it move when the corpus grows.
+        resolution: rateResolution(corpus),
         perField: perField(docScores),
         failures: docScores.flatMap((d) => Object.entries(d.byField)
           .filter(([, c]) => !['hit', 'correct_abstention'].includes(c.outcome) || c.grounded === false)
@@ -178,6 +183,25 @@ function run() {
 }
 
 const fmt = (v) => (v === null || v === undefined ? ' null' : v.toFixed(3));
+// A resolution of null means the rate had no denominator, so there was nothing
+// to resolve. Printed as `null`, never as 0.000, which would claim the set
+// could see any change at all.
+export const mdeFmt = (cell) => (cell === null || cell === undefined ? ' null' : fmt(cell.mde));
+
+/**
+ * The resolution of the metrics line above it, in the same columns.
+ *
+ * A rate read without this is read as more precise than it is. On this corpus
+ * most of these are larger than any version-to-version difference recorded so
+ * far, which means those differences are unmeasured rather than small — and
+ * putting the two lines adjacent is the only presentation that makes a reader
+ * notice before they draw a conclusion.
+ */
+export function resolutionLine(m) {
+  const r = m.resolution || {};
+  return `  ${'  resolves >='.padEnd(16)} ${mdeFmt(r.answerAccuracy)}    ${mdeFmt(r.coverage)}    `
+    + `${mdeFmt(r.hallucinationRate)}    ${mdeFmt(r.groundedness)}     ---`;
+}
 const readCells = (r) => `${r.consistent}/${r.inconsistent}/${r.indeterminate}`.padEnd(13)
   + ` ${fmt(r.inconsistentRate)}    | ${r.flagged.hit}/${r.flagged.error}/${r.flagged.hallucination}`;
 
@@ -196,6 +220,7 @@ function print(report) {
       console.log(`  ${name.padEnd(16)} ${fmt(m.answerAccuracy)}    ${fmt(m.coverage)}    ${fmt(m.hallucinationRate)}    ${fmt(m.groundedness)}    ${fmt(m.ece)}  | `
         + `${c.hit} ${c.error} ${c.miss} ${c.hallucination} ${c.correct_abstention}`
         + ` | ${readCells(m.readConsistency)}`);
+      console.log(resolutionLine(m));
     }
     const tr = r.extractors.tableReader;
     if (tr) {
@@ -212,11 +237,16 @@ function print(report) {
   }
 }
 
-try {
-  const report = run();
-  if (json) console.log(JSON.stringify(report, null, 2));
-  else print(report);
-} catch (err) {
-  console.error(err.message);
-  process.exit(1);
+// Guarded so this module can be imported for what it exports — the resolution
+// line below is asserted by a test, which is the only way its formatting gets
+// checked on a machine that cannot reach EDGAR to run the eval itself.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const report = run();
+    if (json) console.log(JSON.stringify(report, null, 2));
+    else print(report);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
 }

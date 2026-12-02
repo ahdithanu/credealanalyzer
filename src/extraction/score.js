@@ -215,6 +215,9 @@ export function scoreCorpus(documentScores) {
     // that "not checked" never reads as 1.0.
     groundedness: groundedChecked === 0 ? null : groundedTrue / groundedChecked,
     groundedChecked,
+    // Carried alongside the rate so that power.rateResolution does not have to
+    // reconstruct it by multiplying the quotient back out.
+    groundedTrue,
 
     calibration: calibration(confidences),
   };

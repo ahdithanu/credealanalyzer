@@ -21,6 +21,15 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    (X + "power.js", "    coverage: cell(answered, stated),",
+     "    coverage: cell(answered, answered),",
+     "coverage resolution divides by what was answered, not by what was stated"),
+    (X + "power.js", "    hallucinationRate: cell(hallucination, absent),",
+     "    hallucinationRate: cell(hallucination, absent + stated),",
+     "hallucination resolution divides by every field, not the absent ones"),
+    ("scripts/eval.mjs", "export const mdeFmt = (cell) => (cell === null || cell === undefined ? ' null' : fmt(cell.mde));",
+     "export const mdeFmt = (cell) => fmt(cell?.mde ?? 0);",
+     "a rate with no denominator prints a resolution of 0.000 instead of null"),
     (X + "power.js", "const pVar = assumed ? p : (p * n + z2 / 2) / (n + z2);",
      "const pVar = p;", "a boundary rate claims perfect sensitivity (MDE 0.000 at 32/32)"),
     (X + "power.js", "if (!Number.isFinite(n) || n <= 0) return null;\n  if (!Number.isFinite(p) || p < 0 || p > 1) throw new Error(`p out of range: ${p}`);",
