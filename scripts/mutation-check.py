@@ -21,6 +21,12 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    (X + "edgar.js", "  if (res.status === 403) {", "  if (false) {",
+     "a 403 says nothing about the User-Agent or the network"),
+    (X + "edgar.js", "    if (!/@/.test(userAgent)) {", "    if (true) {",
+     "a User-Agent that already carries a contact is still blamed"),
+    (X + "edgar.js", "    .slice(0, 300);", "    .slice(0, 50000);",
+     "a whole SEC page is printed instead of a snippet"),
     (X + "power.js", "    coverage: cell(answered, stated),",
      "    coverage: cell(answered, answered),",
      "coverage resolution divides by what was answered, not by what was stated"),

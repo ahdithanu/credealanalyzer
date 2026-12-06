@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   padCik, submissionsUrl, filingUrl, selectFilings, manifestEntry, assertLabelled,
   DEFAULT_USER_AGENT,
+  describeHttpFailure,
 } from '../edgar';
 
 describe('CIK padding', () => {
@@ -140,6 +141,57 @@ describe('refusing to score an unlabelled corpus', () => {
     const many = Array.from({ length: 6 }, (_, i) => ({ id: `d-${i}`, groundTruth: null }));
     expect(() => assertLabelled(many)).toThrow(/6 of 6/);
     expect(() => assertLabelled(many)).toThrow(/\.\.\./);
+  });
+});
+
+describe('explaining a refused request', () => {
+  const SEC_403 = '<html><h1>Your Request Originates from an Undeclared Automated Tool</h1>'
+    + '<p>To allow for equitable access to all users, SEC reserves the right to limit requests.</p></html>';
+  const URL = 'https://data.sec.gov/submissions/CIK0000899689.json';
+
+  it('carries what SEC said, stripped of markup', () => {
+    // The status alone has stopped the CI eval job on every run it has ever
+    // had, without saying which of the two causes it was.
+    const msg = describeHttpFailure({ status: 403, statusText: 'Forbidden' }, SEC_403, URL, 'x/0.1');
+    expect(msg).toContain('403 Forbidden');
+    expect(msg).toContain('Undeclared Automated Tool');
+    expect(msg).not.toContain('<h1>');
+  });
+
+  it('names the User-Agent, because it is the usual cause', () => {
+    expect(describeHttpFailure({ status: 403, statusText: 'Forbidden' }, '', URL, 'credealanalyzer-ci/0.1'))
+      .toContain('credealanalyzer-ci/0.1');
+  });
+
+  it('says to set a contact when the User-Agent carries none', () => {
+    const msg = describeHttpFailure({ status: 403, statusText: 'Forbidden' }, '', URL, 'credealanalyzer-ci/0.1');
+    expect(msg).toContain('EDGAR_USER_AGENT');
+    expect(msg).toContain('declares no contact address');
+  });
+
+  it('does not blame the User-Agent when it already carries a contact', () => {
+    // Then the likely cause is the network, and telling someone to fix a
+    // User-Agent that is already correct sends them the wrong way.
+    const msg = describeHttpFailure({ status: 403, statusText: 'Forbidden' }, '', URL, 'acme/0.1 (ops@acme.test)');
+    expect(msg).not.toContain('declares no contact address');
+    expect(msg).toContain('blocking the network');
+  });
+
+  it('distinguishes rate limiting from refusal', () => {
+    const msg = describeHttpFailure({ status: 429, statusText: 'Too Many Requests' }, '', URL, 'x/0.1');
+    expect(msg).toContain('Rate limited');
+    expect(msg).not.toContain('EDGAR_USER_AGENT');
+  });
+
+  it('still reports the status when the body cannot be read', () => {
+    const msg = describeHttpFailure({ status: 500, statusText: 'Server Error' }, '', URL, 'x/0.1');
+    expect(msg).toContain('500 Server Error');
+    expect(msg).toContain(URL);
+  });
+
+  it('truncates a long body rather than printing a whole page', () => {
+    const msg = describeHttpFailure({ status: 403, statusText: 'Forbidden' }, 'x'.repeat(5000), URL, 'x/0.1');
+    expect(msg.length).toBeLessThan(1200);
   });
 });
 

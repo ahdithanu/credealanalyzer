@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import {
   submissionsUrl, filingUrl, selectFilings, manifestEntry,
   DEFAULT_USER_AGENT, MIN_REQUEST_INTERVAL_MS, padCik,
+  describeHttpFailure,
 } from '../src/extraction/edgar.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -58,10 +59,14 @@ async function get(url, { json = false } = {}) {
 
   const res = await fetch(url, { headers: { 'User-Agent': userAgent, Accept: '*/*' } });
   if (!res.ok) {
-    // Say which URL and which status. A corpus fetch that half-works and
-    // reports nothing is how an eval ends up measured over four documents
-    // while its author believes it ran over ten.
-    throw new Error(`GET ${url} -> ${res.status} ${res.statusText}`);
+    // Say which URL, which status, and what SEC said about it. A corpus fetch
+    // that half-works and reports nothing is how an eval ends up measured over
+    // four documents while its author believes it ran over ten — and a fetch
+    // that reports only a status code is how a 403 sits red in CI for weeks
+    // without anyone being able to tell which of its two causes it is.
+    let body = '';
+    try { body = await res.text(); } catch { /* the status still stands */ }
+    throw new Error(describeHttpFailure(res, body, url, userAgent));
   }
   return json ? res.json() : res.text();
 }

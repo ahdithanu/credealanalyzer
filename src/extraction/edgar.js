@@ -150,6 +150,57 @@ export function isLabelled(entry) {
 }
 
 /**
+ * Explain a failed EDGAR response, using what SEC actually said.
+ *
+ * A bare `403 Forbidden` has two causes here that need opposite fixes, and the
+ * status alone cannot tell them apart:
+ *
+ *   1. The User-Agent declares no contact. SEC's fair-access policy asks
+ *      automated clients to identify themselves with a contact address, and
+ *      refuses those that do not. Fixed by setting EDGAR_USER_AGENT.
+ *   2. The request came from a datacentre range SEC blocks outright. No
+ *      User-Agent fixes that; the fetch has to run somewhere else.
+ *
+ * SEC says which in the response body — the first case returns a page headed
+ * "Your Request Originates from an Undeclared Automated Tool". So the body is
+ * carried into the error rather than discarded. The whole point of a corpus
+ * fetch that fails loudly is lost if it fails loudly in a way nobody can act
+ * on, and this exact 403 has stopped the eval job in CI on every run it has
+ * ever had.
+ *
+ * @param {{status:number, statusText:string}} res
+ * @param {string} body  response text, or '' when it could not be read
+ * @param {string} url
+ * @param {string} userAgent  echoed because it is the usual cause
+ */
+export function describeHttpFailure(res, body, url, userAgent) {
+  const snippet = String(body || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+
+  const lines = [`GET ${url} -> ${res.status} ${res.statusText}`];
+  if (snippet) lines.push(`  SEC said: ${snippet}`);
+  if (res.status === 403) {
+    lines.push(`  User-Agent sent: ${userAgent}`);
+    if (!/@/.test(userAgent)) {
+      lines.push('  This User-Agent declares no contact address. SEC asks automated'
+        + ' clients to identify themselves and refuses those that do not. Set'
+        + ' EDGAR_USER_AGENT (the repository variable of that name, in CI) to a'
+        + ' value carrying a contact address you are willing to publish.');
+    }
+    lines.push('  If the User-Agent already carries a contact, SEC is more likely'
+      + ' blocking the network this ran from; fetch the corpus somewhere else.');
+  }
+  if (res.status === 429) {
+    lines.push('  Rate limited. The client throttles to under 10 requests a second,'
+      + ' so this usually means another client shares this address.');
+  }
+  return lines.join('\n');
+}
+
+/**
  * Refuse to score against an unlabelled corpus.
  *
  * Without this the harness would happily report a hallucination rate computed
