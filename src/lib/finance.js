@@ -555,6 +555,29 @@ export function runModel(deal = {}, overrides = {}) {
     : (constCfg.hasInPlaceIncome ? 'repositioning' : 'development');
 
   const propertyTaxRate = deal.propertyTaxRate ?? getPropertyTaxRate(location);
+  /**
+   * PROPERTY TAX, stated three ways, in order of authority.
+   *
+   * 1. `propertyTaxAnnual` — the bill, in dollars. Wins outright. This is the
+   *    figure a listing actually quotes, and deriving it from a rate and a
+   *    basis when it is already known introduces error for no gain.
+   * 2. `assessedValue` — the basis the rate is struck on. This is also how a
+   *    non-reassessing state is expressed: you carry the existing assessment.
+   * 3. Neither — the rate is struck on total project cost, which for an
+   *    acquisition is the price and for a repositioning is price plus works.
+   *
+   * `reassessOnSale` defaults true, because that is what happens in most of the
+   * country and what case 3 computes. Turning it OFF without supplying a basis
+   * or a bill asks for a number the engine does not have: the carried-over
+   * assessment is a fact about the seller, not about this deal. That case is
+   * flagged rather than guessed — see `propertyTaxBasisUnknown`.
+   */
+  const nonNegative = (x) => (Number.isFinite(x) && x >= 0 ? x : null);
+  const propertyTaxAnnual = nonNegative(deal.propertyTaxAnnual);
+  const assessedValueInput = nonNegative(deal.assessedValue);
+  const reassessOnSale = deal.reassessOnSale ?? true;
+  const propertyTaxBasisUnknown =
+    propertyTaxAnnual === null && assessedValueInput === null && !reassessOnSale;
   // A per-deal input, like constructionMonths, so the renovation timeline is
   // keyed rather than fixed at the property type's 15 months. Zero for a
   // stabilised acquisition: an asset that is already let does not lease up,
@@ -795,7 +818,13 @@ export function runModel(deal = {}, overrides = {}) {
   const inPlaceOpex = hasInPlaceIncome
     ? opexAt(grossRevenue * (operatingExpenseRatio / 100), inPlaceOcc)
     : 0;
-  const inPlaceTax = hasInPlaceIncome ? land * (propertyTaxRate / 100) : 0;
+  // A stated bill is the bill here too, so the going-in cap and the operating
+  // schedule cannot be struck on two different tax figures. Absent one, the
+  // basis stays the purchase price: during a renovation the improvement has not
+  // been made, so it has not been assessed either.
+  const inPlaceTax = hasInPlaceIncome
+    ? (propertyTaxAnnual ?? (assessedValueInput ?? land) * (propertyTaxRate / 100))
+    : 0;
   // Vacant space has nobody to bill, so recoveries scale with what is let.
   const inPlaceRecoveries = (inPlaceOpex + inPlaceTax) * expenseRecoveryRate * inPlaceOcc;
   const inPlaceReserve = hasInPlaceIncome ? capexReserveAnnual : 0;
@@ -1013,6 +1042,19 @@ export function runModel(deal = {}, overrides = {}) {
 
   // Operating period ---------------------------------------------------------
   /** Projected operating figures `t` months after completion. */
+  /**
+   * The annual tax bill in operating year `yr`, on whichever of the three
+   * statements above the deal supplied. One function, so the schedule, the
+   * break-even and the stabilised outgoings cannot drift onto different bases.
+   *
+   * The dollar bill escalates too: a stated assessment is a fact about this
+   * year, not a promise about the next five.
+   */
+  const assessedBasis = assessedValueInput ?? totalProjectCost;
+  const taxAt = (yr) => (propertyTaxAnnual !== null
+    ? propertyTaxAnnual * Math.pow(1 + a.assessmentGrowth, yr)
+    : assessedBasis * Math.pow(1 + a.assessmentGrowth, yr) * (propertyTaxRate / 100));
+
   const operatingMonth = (t) => {
     const yr = t / 12;
     const gpr = (grossRevenue / 12) * Math.pow(1 + a.rentGrowth, yr);
@@ -1029,8 +1071,7 @@ export function runModel(deal = {}, overrides = {}) {
       (grossRevenue / 12) * (operatingExpenseRatio / 100) * Math.pow(1 + a.expenseGrowth, yr);
     const opex = opexAt(opexAtFullOccupancy, occ);
 
-    const assessed = totalProjectCost * Math.pow(1 + a.assessmentGrowth, yr);
-    const tax = (assessed * (propertyTaxRate / 100)) / 12;
+    const tax = taxAt(yr) / 12;
     const reserve = (capexReserveAnnual / 12) * Math.pow(1 + a.expenseGrowth, yr);
 
     // Expense reimbursements. Under NNN and NN leases the tenant repays
@@ -1333,6 +1374,20 @@ export function runModel(deal = {}, overrides = {}) {
       yieldOnCost, goingInCapRate, goingInNOI, acquisitionBasis, goingInCapUnavailable,
       developmentSpreadBps, stabilizedDSCR, minDSCR, minStabilizedDSCR, debtYield,
       stabilizationMonth: C + stabStart, interestOnlyMonths,
+      // The tax the stabilised year actually carries, and the total expense
+      // load including it. The ratio keyed on the form is EXCLUSIVE of tax, and
+      // a reader who takes it for the whole load understates outgoings by the
+      // entire tax bill — 2.81% of basis in Harris County. Reported beside the
+      // ratio so the two cannot be confused.
+      stabilizedPropertyTax: stabilizedTax,
+      effectiveExpenseRatio: grossPotentialRevenue > 0
+        ? (stabilizedOpexAtFullOccupancy + stabilizedTax) / grossPotentialRevenue
+        : null,
+      // True when the deal says it does not reassess on sale but supplies
+      // neither a bill nor an assessed value. The carried-over assessment is a
+      // fact about the seller; the figure above is struck on the price instead
+      // and is therefore an upper bound, not the bill.
+      propertyTaxBasisUnknown,
     },
     timeline: { constructionMonths: C, operatingMonths: N, leaseUpMonths, saleMonth: C + N - 1, mode: scheduleMode },
   };
@@ -1434,6 +1489,7 @@ function degenerateResult({
       stabilizedNOI: null, stabilizedDebtService: null, stabilizedOccupancy: null,
       grossPotentialRevenue: null, stabilizedOutgoings: null, breakEvenOccupancy: null,
       yieldOnCost: null, goingInCapRate: null, goingInNOI: null, acquisitionBasis: null,
+      stabilizedPropertyTax: null, effectiveExpenseRatio: null, propertyTaxBasisUnknown: false,
       // An unmodelled deal has not established that any of the three specific
       // reasons applies, so the reason is unknown too rather than asserted.
       goingInCapUnavailable: null,
