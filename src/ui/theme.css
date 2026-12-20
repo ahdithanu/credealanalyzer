@@ -2,6 +2,22 @@
    wireframes (_ds/nocturne/styles.css). Dark, near-neutral blue-grey ground;
    the accent is used as a line and a glow, never as a flood. */
 
+/* Self-hosted, deliberately. These were loaded from fonts.googleapis.com,
+   which sends every visitor's IP address to Google on every page load — the
+   exposure a German court found against in 2022. The woff2 files now ship from
+   our own origin, and the CSP in infra/lib/web.js no longer names a Google
+   host, so a regression cannot load quietly: it fails as a blocked request.
+
+   `wght.css` is the weight axis alone, which is the smallest variable build
+   and the one that matters here — .topbar h1 asks for `font-weight: 550`, a
+   value no static cut has, so static weights would round it and nobody would
+   notice. Every Unicode subset ships, but each @font-face carries a
+   unicode-range, so a browser rendering Latin text never fetches the Cyrillic
+   or Greek files. */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+
 :root {
   --bg:            #0f111c;
   --bg-raised:     #161826;
@@ -36,7 +52,10 @@
   --r-md: 8px;
 
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --sans: Inter, system-ui, -apple-system, sans-serif;
+  /* 'Inter Variable' is the family @fontsource-variable ships; bare `Inter`
+     stays behind it so a reader who has Inter installed locally still gets it
+     if the woff2 ever fails to load. */
+  --sans: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; }

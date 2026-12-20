@@ -66,6 +66,27 @@ jobs:
             exit 1
           fi
 
+      - if: matrix.suite == 'build'
+        name: Assert the bundle calls no third-party origin
+        # The page must reference nothing off-origin. It referenced
+        # fonts.googleapis.com and fonts.gstatic.com, which sent every
+        # visitor's IP to Google on every load; the fonts are self-hosted now
+        # (src/ui/theme.css) and the CSP no longer names a Google host.
+        #
+        # Asserted on the BUILT page rather than the source, because that is
+        # what ships, and asserted as "no absolute URL at all" rather than as a
+        # Google denylist: the next third party to be pasted in will not be
+        # Google, and a denylist would welcome it.
+        shell: bash
+        run: |
+          set -euo pipefail
+          BAD=$(grep -oE 'https?://[^"'"'"' >]+' build/index.html || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::build/index.html references an off-origin URL; self-host it or the CSP will block it"
+            printf '%s\n' "$BAD"
+            exit 1
+          fi
+
   server:
     name: Server and tenant isolation
     runs-on: ubuntu-latest

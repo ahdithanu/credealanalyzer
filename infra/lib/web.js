@@ -46,8 +46,12 @@ class WebStack extends Stack {
       // Inline styles are permitted: the app styles a number of elements with
       // computed values (a stack bar's width from a share of total cost, for
       // instance). Removing this would mean a class per value.
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com",
+      "style-src 'self' 'unsafe-inline'",
+      // No Google origin. Fonts are self-hosted (see src/ui/theme.css), and
+      // leaving the origins here would let a reintroduced <link> work
+      // silently. With them gone the regression is a blocked request in the
+      // console, which is the only reason this line is worth changing.
+      "font-src 'self'",
       "img-src 'self' data:",
       `connect-src 'self' ${apiOrigin || ''}`.trim(),
       "form-action 'self'",

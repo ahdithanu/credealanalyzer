@@ -100,6 +100,25 @@ jobs:
       # absent: there is no token this workflow can hold that would make it
       # work, and leaving it set would only turn a clear "not enabled" into a
       # misleading "not accessible".
+      - name: Assert the bundle calls no third-party origin
+        # The page must reference nothing off-origin. It referenced
+        # fonts.googleapis.com and fonts.gstatic.com, which sent every
+        # visitor's IP to Google on every load; the fonts are self-hosted now
+        # (src/ui/theme.css) and the CSP no longer names a Google host.
+        #
+        # Asserted as "no absolute URL at all" rather than as a Google
+        # denylist: the next third party pasted in will not be Google, and a
+        # denylist would welcome it.
+        shell: bash
+        run: |
+          set -euo pipefail
+          BAD=$(grep -oE 'https?://[^"'"'"' >]+' build/index.html || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::build/index.html references an off-origin URL; self-host it or the CSP will block it"
+            printf '%s\n' "$BAD"
+            exit 1
+          fi
+
       - uses: actions/configure-pages@v5
       # vite.config.js sets `base: './'` so the bundle references ./assets/...
       # rather than /assets/... . That is what lets one artefact serve from a
