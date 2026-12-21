@@ -21,6 +21,19 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    ("src/lib/rentLift.js", "  const annualGrossGain = u * lift * 12 * realisedOcc;",
+     "  const annualGrossGain = u * lift * 12;",
+     "occupancy dropped: a potential rent gain reported as a realised one"),
+    ("src/lib/rentLift.js", "    annualNetGain = annualGrossGain * (1 - ratio / 100);",
+     "    annualNetGain = annualGrossGain;",
+     "the expense ratio is not netted, so gross rent is reported as NOI"),
+    ("src/lib/rentLift.js", "  if (lift <= 0) {", "  if (false) {",
+     "a rent roll above market capitalises a negative lift as a loss"),
+    ("src/lib/rentLift.js", "  const cap = capPct === null ? null : capPct / 100;",
+     "  const cap = capPct;", "cap rate taken as a decimal when it is percent"),
+    ("src/lib/rentLift.js", "  const realisedOcc = occ === null ? 1 : Math.min(1, Math.max(0, occ));",
+     "  const realisedOcc = occ === null ? 1 : occ;",
+     "occupancy above 100% invents value"),
     ("src/lib/buyBox.js", "  return { key, label, severity, note, threshold: '', test: () => 'reported', format };",
      "  return { key, label, severity, note, threshold: 'any', test: () => 'pass', format };",
      "a reported fact becomes a graded criterion and moves the verdict"),
