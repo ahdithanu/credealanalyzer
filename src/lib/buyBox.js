@@ -172,6 +172,16 @@ export const SMALL_MULTIFAMILY_BOX = {
         + 'door, and a second threshold on the same two numbers would not add a test.',
     }),
     range('yearBuilt', 'Vintage', { min: 1980, format: (n) => String(n) }),
+    reported('sellerUrgency', 'Seller urgency', {
+      format: (v) => ({
+        high: 'High — maturing, floating, or cannot refinance',
+        watch: 'Watch — refinancing is a live question',
+        none: 'None — this seller has no reason to move',
+        unknown: 'Not assessed',
+      }[v] ?? String(v)),
+      note: 'Reported, not gated: a fact about the seller, not about whether the asset '
+        + 'fits. See src/lib/existingDebt.js.',
+    }),
     range('occupancyPct', 'Occupancy', { min: 80, max: 100, severity: 'soft', format: pct }),
   ],
 };
@@ -182,12 +192,33 @@ export const BUY_BOXES = {
 };
 
 /**
+ * A criterion that is REPORTED, never graded.
+ *
+ * `evaluate` treats an empty threshold as reported, so this is the categorical
+ * sibling of a `range` with no bounds. It exists for facts that belong beside
+ * the verdict without being part of it.
+ *
+ * Seller urgency is the case it was added for. The buy box asks whether the
+ * ASSET fits the criteria; whether the seller has a reason to transact is a
+ * fact about the counterparty. Gating on it would mean every deal whose loan
+ * nobody has looked up — which is all of them today — stops reading as a fit,
+ * and "this asset is wrong for us" and "we have not researched the seller" are
+ * different answers that a single verdict cannot carry.
+ *
+ * To make it gating instead, give it a threshold and a test. That is a
+ * deliberate decision about what the verdict means, not a tweak.
+ */
+function reported(key, label, { severity = 'soft', format = String, note } = {}) {
+  return { key, label, severity, note, threshold: '', test: () => 'reported', format };
+}
+
+/**
  * Pull every measurable figure out of a deal, deriving what can be derived.
  *
  * Kept separate from the testing so the measurement is inspectable: a caller
  * that disagrees with a verdict can see the number it was reached from.
  */
-export function measure(deal = {}, { asOf } = {}) {
+export function measure(deal = {}, { asOf, debt } = {}) {
   const roll = Array.isArray(deal.rentRoll) && deal.rentRoll.length
     ? analyseRentRoll(deal.rentRoll, { asOf })
     : null;
@@ -210,6 +241,22 @@ export function measure(deal = {}, { asOf } = {}) {
     yearBuilt: finite(deal.yearBuilt),
     occupancyPct: roll?.occupancyPct
       ?? (finite(deal.vacancyRate) === null ? null : 100 - finite(deal.vacancyRate)),
+    // The seller's loan, as assessed by src/lib/existingDebt.js.
+    //
+    // Passed in rather than computed here. This module imports only
+    // rentRoll.js so that scripts/buybox.mjs can screen a broker's list in
+    // plain Node with no build step; assessExistingDebt reaches the pro-forma
+    // engine for its payment function, and pulling that whole chain into the
+    // screening tier to derive one label would cost the thing that makes this
+    // tier useful.
+    //
+    // A deal carrying raw `existingDebt` with no assessment therefore reads
+    // `null` — unknown — which is honest in both directions: nobody looked up
+    // the loan, or nobody ran the assessment. Either way it has not been
+    // measured, and a test pins that it degrades this way rather than
+    // silently reporting a comfortable seller.
+    sellerUrgency: (deal.debtAssessment ?? debt)?.urgency ?? null,
+    monthsToMaturity: (deal.debtAssessment ?? debt)?.monthsToMaturity ?? null,
     largestTenantShare: roll?.largestTenantShare ?? null,
     restaurantSharePct: roll?.restaurantSharePct ?? null,
     waltYears: roll?.waltYears ?? null,

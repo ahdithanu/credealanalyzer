@@ -21,6 +21,15 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    ("src/lib/buyBox.js", "  return { key, label, severity, note, threshold: '', test: () => 'reported', format };",
+     "  return { key, label, severity, note, threshold: 'any', test: () => 'pass', format };",
+     "a reported fact becomes a graded criterion and moves the verdict"),
+    ("src/lib/buyBox.js", "    sellerUrgency: (deal.debtAssessment ?? debt)?.urgency ?? null,",
+     "    sellerUrgency: (deal.debtAssessment ?? debt)?.urgency ?? 'none',",
+     "an unassessed loan reports a comfortable seller"),
+    ("src/lib/buyBox.js", "    monthsToMaturity: (deal.debtAssessment ?? debt)?.monthsToMaturity ?? null,",
+     "    monthsToMaturity: (deal.debtAssessment ?? debt)?.monthsToMaturity ?? 0,",
+     "an undated maturity reports as due now"),
     ("src/lib/existingDebt.js", "reasons: ['No loan terms supplied; seller position not assessed'] };",
      "urgency: 'none', reasons: ['No loan terms supplied'] };",
      "missing loan data reads as 'no urgency' instead of 'unknown'"),
