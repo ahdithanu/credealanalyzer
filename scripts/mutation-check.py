@@ -21,6 +21,17 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    ("src/lib/existingDebt.js", "reasons: ['No loan terms supplied; seller position not assessed'] };",
+     "urgency: 'none', reasons: ['No loan terms supplied'] };",
+     "missing loan data reads as 'no urgency' instead of 'unknown'"),
+    ("src/lib/existingDebt.js", "  if (String(rateType).toLowerCase() === 'variable') {",
+     "  if (false) {", "a floating rate raises no urgency"),
+    ("src/lib/existingDebt.js", "  if (interestOnly || !(amortizationYears > 0)) return balance;",
+     "  if (!(amortizationYears > 0)) return balance;",
+     "an interest-only loan is amortised down, understating the balloon"),
+    ("src/lib/existingDebt.js", "amortizingPayment(balance, annualRate / 100, amortizationYears);",
+     "amortizingPayment(balance, annualRate, amortizationYears);",
+     "percent passed where amortizingPayment wants a decimal rate"),
     (X + "edgar.js", "  if (res.status === 403) {", "  if (false) {",
      "a 403 says nothing about the User-Agent or the network"),
     (X + "edgar.js", "    if (!/@/.test(userAgent)) {", "    if (true) {",
