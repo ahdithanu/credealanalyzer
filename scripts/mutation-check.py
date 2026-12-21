@@ -21,6 +21,20 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    ("src/lib/materialInputs.js", "    if (raw === undefined || raw === null || raw === '') {",
+     "    if (false) {", "a blank revenue reads as measured"),
+    ("src/lib/materialInputs.js", "      else if (n === 0 && input.zeroIsImpossible && countImpossibleZero) reason = UNMEASURED.IMPOSSIBLE_ZERO;",
+     "      else if (false) reason = UNMEASURED.IMPOSSIBLE_ZERO;",
+     "a typed zero reads as measured at the screening layer"),
+    ("src/lib/finance.js", "  if (!modellable || N === 0 || baseProjectCost <= 0 || unmeasured.length) {",
+     "  if (!modellable || N === 0 || baseProjectCost <= 0) {",
+     "an unmeasured deal is modelled anyway, producing a negative DSCR"),
+    ("src/lib/finance.js", "  const unmeasured = unmeasuredInputs(deal, { countImpossibleZero: false });",
+     "  const unmeasured = unmeasuredInputs(deal);",
+     "the engine refuses a deliberate zero, making its own guards unreachable"),
+    ("src/lib/buyBox.js", "  if (unknown > 0) verdict = 'incomplete';\n  else if (hardFailures.length) verdict = 'fail';",
+     "  if (hardFailures.length) verdict = 'fail';\n  else if (unknown > 0) verdict = 'incomplete';",
+     "a hard failure outranks an unmeasured criterion again"),
     ("src/lib/rentLift.js", "  const annualGrossGain = u * lift * 12 * realisedOcc;",
      "  const annualGrossGain = u * lift * 12;",
      "occupancy dropped: a potential rent gain reported as a realised one"),

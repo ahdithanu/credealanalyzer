@@ -36,6 +36,9 @@
 // lets scripts/buybox.mjs screen a broker's list without a build step. Vite
 // resolves an explicit extension identically.
 import { analyseRentRoll } from './rentRoll.js';
+// No dependencies of its own, so the plain-Node path this module protects
+// stays intact.
+import { unmeasuredInputs } from './materialInputs.js';
 
 /** Finite number, or null. */
 function finite(v) {
@@ -308,6 +311,18 @@ export function evaluate(deal, boxKey = STRIP_CENTER_BOX.key, { asOf } = {}) {
     };
   });
 
+  /**
+   * Material inputs nobody supplied — judged on the RAW record, and judged
+   * strictly: at this layer a zero typed into a revenue field is data entry,
+   * not an instruction.
+   *
+   * These are not criteria and are not graded. A criterion asks whether a
+   * measured value sits inside a range; this asks whether there is a
+   * measurement at all, which is a question about the deal rather than about
+   * the box, and the same answer on every box.
+   */
+  const unmeasured = unmeasuredInputs(deal);
+
   const graded = results.filter((r) => r.status !== 'reported');
   const passed = graded.filter((r) => r.status === 'pass').length;
   const failed = graded.filter((r) => r.status === 'fail').length;
@@ -322,9 +337,36 @@ export function evaluate(deal, boxKey = STRIP_CENTER_BOX.key, { asOf } = {}) {
    * outranks a pass, because a deal cannot pass a test it has not taken —
    * this is the whole reason 'unknown' exists as a third state.
    */
+  /**
+   * AN UNMEASURED CRITERION NOW OUTRANKS A HARD FAILURE, and that is a
+   * reversal of what this module used to argue.
+   *
+   * The old rule put hard failures first, on the reasoning that a centre
+   * outside the price range does not become interesting because the rent roll
+   * is immaculate. That holds for criteria the box can test. It does not hold
+   * for a deal nobody finished entering: a seven-deal walkthrough produced
+   * four revenue-less deals of which two graded "Incomplete" and two graded
+   * "Outside", and the difference was which unrelated criterion happened to
+   * breach. Both deals were in the same state — unmeasured — and the verdict
+   * said otherwise.
+   *
+   * So a deal with anything still unmeasured reads as unmeasured. The hard
+   * failures are NOT swallowed: they stay on `hardFailures`, beside
+   * `unmeasured`, because "this is outside the box" and "we have not finished
+   * measuring it" are both true and a reader needs both. What they no longer
+   * do is arrive as the same word.
+   *
+   * `unmeasured` carries material inputs that are absent from the deal record
+   * entirely — revenue, today. It is REPORTED, not gated, because the buy box
+   * tests none of its criteria against revenue: a strip centre is judged on
+   * size, price, concentration and WALT, and grading it incomplete for a field
+   * it never consults would be a verdict about the wrong thing. The engine is
+   * where a missing revenue withholds returns, which is the layer that
+   * actually divides by it.
+   */
   let verdict;
-  if (hardFailures.length) verdict = 'fail';
-  else if (unknown > 0) verdict = 'incomplete';
+  if (unknown > 0) verdict = 'incomplete';
+  else if (hardFailures.length) verdict = 'fail';
   else if (failed > 0) verdict = 'review';
   else verdict = 'pass';
 
@@ -336,6 +378,8 @@ export function evaluate(deal, boxKey = STRIP_CENTER_BOX.key, { asOf } = {}) {
     failed,
     unknown,
     hardFailures,
+    /** Material inputs with no measurement. Reported beside hardFailures, never instead of them. */
+    unmeasured,
     results,
     measured,
     /** What to key in next, highest-leverage first: the hard rules nobody measured. */

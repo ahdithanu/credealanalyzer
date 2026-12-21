@@ -44,6 +44,7 @@
 import { propertyTypes, constructionTypes } from './propertyTypes';
 import { getPropertyTaxRate } from './markets';
 import { firmDefault } from './firmDefaults';
+import { unmeasuredInputs } from './materialInputs';
 
 /**
  * Works budget, as a share of purchase price, below which an acquisition is
@@ -688,9 +689,36 @@ export function runModel(deal = {}, overrides = {}) {
     capexReserveAnnual, leaseUpMonths, interestOnlyMonths, expenseRecoveryRate,
   ].every((x) => Number.isFinite(x));
 
-  if (!modellable || N === 0 || baseProjectCost <= 0) {
+  /**
+   * A material input nobody supplied routes here too.
+   *
+   * `grossRevenue = 0` above is a destructuring default, so a deal whose
+   * revenue was never entered arrives indistinguishable from one entered as
+   * zero — and the schedule then runs, producing a yield on cost of -1.30% and
+   * a DSCR of -0.52x. Those are not pessimistic readings of a bad deal. They
+   * are confident figures about a deal that has not been measured, and nothing
+   * downstream can tell them from the real thing.
+   *
+   * The raw record is consulted because it is the only place the distinction
+   * survives. This path already exists for a schedule that cannot be built and
+   * already reports `incomplete: true` with nulls throughout, which is exactly
+   * the right answer here: not measured, rather than measured and dreadful.
+   *
+   * BLANKS ONLY, at this layer. A revenue of zero passed deliberately is an
+   * instruction to a calculator, and guards below depend on being able to
+   * follow it: break-even reports null rather than 300% when reimbursement
+   * potential is the only denominator, and that state is reachable only by
+   * passing a revenue of zero on purpose. Refusing to model it would make
+   * those guards unreachable and their tests untestable. The screening layer
+   * applies the stricter rule, because a zero typed into a form is data entry
+   * rather than an instruction — see `countImpossibleZero` in materialInputs.
+   */
+  const unmeasured = unmeasuredInputs(deal, { countImpossibleZero: false });
+
+  if (!modellable || N === 0 || baseProjectCost <= 0 || unmeasured.length) {
     return degenerateResult({
       scheduleMode,
+      unmeasured,
       // The capital plan is an INPUT and is known even here; only the figures
       // that need a schedule are not. Reporting the line items as zero on a
       // deal whose land alone is a million dollars is the same conflation of
@@ -1390,6 +1418,10 @@ export function runModel(deal = {}, overrides = {}) {
       propertyTaxBasisUnknown,
     },
     timeline: { constructionMonths: C, operatingMonths: N, leaseUpMonths, saleMonth: C + N - 1, mode: scheduleMode },
+    // Empty on this path by construction: a model that ran had everything it
+    // needed. Present so that `result.unmeasured` is always an array and no
+    // caller has to know which return it got.
+    unmeasured: [],
   };
 }
 
@@ -1421,7 +1453,7 @@ function rollUpAnnual(months) {
 function degenerateResult({
   lineItems, baseProjectCost, propertyTaxRate, equityCommitment, loanCommitment,
   interestRate, loanTerm, exitCapRate, leaseUpMonths, capexReserveAnnual,
-  expenseRecoveryRate, a, C, N, scheduleMode = null,
+  expenseRecoveryRate, a, C, N, scheduleMode = null, unmeasured = [],
 }) {
   // Every figure that needs a schedule is unknown, not zero. This model is
   // marked `incomplete`, and a caller reading a confident 0 off it — no NOI, no
@@ -1510,6 +1542,9 @@ function degenerateResult({
       mode: scheduleMode,
     },
     incomplete: true,
+    // WHICH inputs were not measured, so a surface can name them rather than
+    // printing a bare "n/a" that a reader reads as a tool failure.
+    unmeasured,
   };
 }
 
