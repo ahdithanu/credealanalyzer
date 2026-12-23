@@ -332,10 +332,10 @@ export function evaluate(deal, boxKey = STRIP_CENTER_BOX.key, { asOf } = {}) {
   /**
    * The verdict, in the order the cases actually matter.
    *
-   * A hard failure outranks everything: a centre outside the price range does
-   * not become interesting because the rent roll is immaculate. Incompleteness
-   * outranks a pass, because a deal cannot pass a test it has not taken —
-   * this is the whole reason 'unknown' exists as a third state.
+   * Incompleteness outranks a pass, because a deal cannot pass a test it has
+   * not taken — this is the whole reason 'unknown' exists as a third state.
+   * What outranks a HARD FAILURE is the subject of the next paragraph, and it
+   * is not what this module originally argued.
    */
   /**
    * AN UNMEASURED CRITERION NOW OUTRANKS A HARD FAILURE, and that is a
