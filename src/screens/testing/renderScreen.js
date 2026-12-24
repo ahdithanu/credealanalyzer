@@ -159,3 +159,31 @@ export function buttonsByText(container, pattern) {
 export function text(container) {
   return container.textContent || '';
 }
+
+/**
+ * Pick a file in a file input, the way a user would.
+ *
+ * `files` is read-only on an HTMLInputElement, so it has to be defined onto the
+ * node; and the handler reads the file asynchronously through FileReader, so
+ * the change event is dispatched inside an ASYNC act() that lets the reader's
+ * callback and the state update it causes settle before the assertion runs.
+ *
+ * Returns the File, so a test can assert against the name the handler reports.
+ */
+export async function pickFile(input, body, { name = 'watchlist.csv', type = 'text/csv' } = {}) {
+  if (!input) throw new Error('pickFile: no input');
+  const file = new File([body], name, { type });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  await act(async () => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    // Several turns of the MACROTASK queue, not one. jsdom's FileReader
+    // resolves on a queued task that lands after the first setTimeout(0), so a
+    // single flush exits act() with the handler still suspended at its await —
+    // the assertion then runs against a DOM that never updated, and the test
+    // fails as though the handler had not fired at all.
+    for (let i = 0; i < 10; i += 1) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  });
+  return file;
+}

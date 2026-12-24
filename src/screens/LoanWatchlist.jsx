@@ -8,6 +8,7 @@ import {
 import {
   SEVERITY, csvTemplate, parseWatchlistCsv, mergeImport, toWatchlistCsv,
 } from '../lib/watchlistCsv';
+import { downloadText, readTextFile, DOWNLOAD_UNSUPPORTED } from '../lib/fileIo';
 
 /**
  * The loan maturity watchlist.
@@ -53,21 +54,12 @@ function todayISO() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** Offer a file to the browser. A no-op where the APIs are absent (tests, SSR). */
-function download(filename, body) {
-  try {
-    if (typeof window === 'undefined' || !window.URL?.createObjectURL) return false;
-    const blob = new Blob(['\ufeff' + body], { type: 'text/csv;charset=utf-8' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    window.URL.revokeObjectURL(url);
-    return true;
-  } catch {
-    return false;
+/** What to say when the browser would not take the file. */
+function downloadMessage(reason) {
+  if (reason === DOWNLOAD_UNSUPPORTED) {
+    return 'This browser will not accept a download. Copy the rows out of the table instead.';
   }
+  return 'The download was refused by the browser. Check that downloads are allowed for this site.';
 }
 
 export default function LoanWatchlist({
@@ -86,6 +78,10 @@ export default function LoanWatchlist({
   const [form, setForm] = useState(null);
   const [importText, setImportText] = useState('');
   const [report, setReport] = useState(null);
+  // A failed read or download is NOT an import report: it says nothing about
+  // rows. Kept apart so "could not read the file" never renders as "0 rows
+  // imported, no problems found", which is what a user saw before.
+  const [fileError, setFileError] = useState(null);
 
   const effectiveAsOf = parseDay(asOf) ?? todayISO();
 
@@ -144,16 +140,30 @@ export default function LoanWatchlist({
       added: merged.added,
       updated: merged.updated,
     });
+    setFileError(null);
     setImportText('');
   }
 
-  function onFile(e) {
-    const file = e.target.files?.[0];
+  async function onFile(e) {
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => runImport(String(reader.result ?? ''));
-    reader.readAsText(file);
-    e.target.value = '';
+    // Cleared before the read, not after, so picking the SAME file again still
+    // fires a change event. Left set, a corrected re-pick of the same filename
+    // does nothing and looks like the importer ignoring the user.
+    input.value = '';
+    setFileError(null);
+    try {
+      runImport(await readTextFile(file));
+    } catch (err) {
+      setReport(null);
+      setFileError(`${file.name || 'That file'} could not be read: ${err.message}`);
+    }
+  }
+
+  function offer(filename, body) {
+    const { ok, reason } = downloadText(filename, body);
+    setFileError(ok ? null : downloadMessage(reason));
   }
 
   function addRecord() {
@@ -215,14 +225,14 @@ export default function LoanWatchlist({
               onChange={(e) => setAsOf(e.target.value)}
             />
             <button type="button" className="btn" onClick={() => setForm({ ...EMPTY_LOAN })}>Add record</button>
-            <button type="button" className="btn" onClick={() => download('watchlist-template.csv', csvTemplate())}>
+            <button type="button" className="btn" onClick={() => offer('watchlist-template.csv', csvTemplate())}>
               Download template
             </button>
             <button
               type="button"
               className="btn"
               disabled={!properties.length}
-              onClick={() => download('loan-watchlist.csv', toWatchlistCsv(properties))}
+              onClick={() => offer('loan-watchlist.csv', toWatchlistCsv(properties))}
             >
               Export CSV
             </button>
@@ -498,6 +508,8 @@ export default function LoanWatchlist({
             Import pasted rows
           </button>
         </div>
+
+        {fileError && <p className="warn">{fileError}</p>}
 
         {report && (
           <div className="note">

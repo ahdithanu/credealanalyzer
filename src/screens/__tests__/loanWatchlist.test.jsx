@@ -12,10 +12,11 @@ import { describe, it, expect } from 'vitest';
 
 import LoanWatchlist from '../LoanWatchlist';
 import {
-  withScreen, click, setValue, text, buttonsByText, assertNoImpossibleNumbers,
+  renderScreen, withScreen, click, setValue, text, buttonsByText,
+  assertNoImpossibleNumbers, pickFile,
 } from '../testing/renderScreen';
 import { EVENT, REVIEW, BUCKET_LABEL, BUCKET } from '../../lib/watchlist';
-import { COLUMNS } from '../../lib/watchlistCsv';
+import { COLUMNS, parseWatchlistCsv } from '../../lib/watchlistCsv';
 
 const AS_OF = '2026-12-24';
 
@@ -299,6 +300,247 @@ describe('import', () => {
       expect(text(c)).toMatch(/nothing was overwritten/);
     });
     expect(state[0].loans[0].maturityDate).toBe('2027-09-01');
+  });
+});
+
+describe('the file picker', () => {
+  const csvText = [
+    COLUMNS.join(','),
+    ['', '200 Imported Way', 'OH', 'Hamilton', '020-2', '12', 'Owner LLC', '',
+      'Import Bank', '2020-01-01', '2027-09-01', '', '', '', '', 'DOC-9',
+      'https://recorder.example.gov/doc/DOC-9', '', '2026-12-01', '', '', 'new', ''].join(','),
+  ].join('\n');
+
+  const fileInput = (c) => c.querySelector('input[type=file]');
+
+  it('imports a chosen file', async () => {
+    let next = null;
+    const { container, unmount } = renderScreen(screen([], { onChange: (p) => { next = p; } }));
+    try {
+      await pickFile(fileInput(container), csvText);
+      expect(text(container)).toMatch(/Added 1 properties, 1 loans/);
+      expect(text(container)).toMatch(/No problems found/);
+    } finally {
+      unmount();
+    }
+    expect(next).toHaveLength(1);
+    expect(next[0].loans[0].lender).toBe('Import Bank');
+  });
+
+  it('does not duplicate when the same file is picked twice', async () => {
+    let state = [];
+    const onChange = (p) => { state = p; };
+
+    let host = renderScreen(screen(state, { onChange }));
+    try { await pickFile(fileInput(host.container), csvText); } finally { host.unmount(); }
+    expect(state[0].loans).toHaveLength(1);
+
+    host = renderScreen(screen(state, { onChange }));
+    try {
+      await pickFile(fileInput(host.container), csvText);
+      expect(text(host.container)).toMatch(/Added 0 properties, 0 loans/);
+    } finally {
+      host.unmount();
+    }
+    expect(state).toHaveLength(1);
+    expect(state[0].loans).toHaveLength(1);
+  });
+
+  it('clears the input so the same filename can be picked again after a fix', async () => {
+    const { container, unmount } = renderScreen(screen([]));
+    try {
+      const input = fileInput(container);
+      // Observed as an ASSIGNMENT, not as a final value. A file input's value
+      // is already '' in jsdom, so `expect(input.value).toBe('')` passes
+      // whether or not the handler clears it — a mutation that deleted the
+      // clearing survived that assertion. jsdom also does not gate change
+      // events on value, so the real-browser effect (same filename, no event)
+      // cannot be reproduced here; recording the write is what can be.
+      const assigned = [];
+      Object.defineProperty(input, 'value', {
+        configurable: true,
+        get: () => '',
+        set: (v) => { assigned.push(v); },
+      });
+
+      await pickFile(input, csvText);
+      expect(assigned).toContain('');
+    } finally {
+      unmount();
+    }
+  });
+
+  it('reports a bad row from a file with its row number', async () => {
+    const bad = [COLUMNS.join(','), ',,,,,,,,,,next spring,,,,,,,,,,,,'].join('\n');
+    const { container, unmount } = renderScreen(screen([]));
+    try {
+      await pickFile(container.querySelector('input[type=file]'), bad);
+      expect(text(container)).toMatch(/Row 2:/);
+      expect(text(container)).toMatch(/not imported/);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('reports a file that is not a watchlist rather than importing nothing quietly', async () => {
+    const { container, unmount } = renderScreen(screen([]));
+    try {
+      await pickFile(container.querySelector('input[type=file]'), 'Tenant,Rent\nA,100', { name: 'rentroll.csv' });
+      expect(text(container)).toMatch(/does not look like a watchlist file/);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('says so when the file cannot be read at all', async () => {
+    // The gap this exercise found: the original handler had no error path, so a
+    // failed read produced no rows, no message and no sign anything happened.
+    const prev = window.FileReader;
+    window.FileReader = class {
+      readAsText() {
+        this.error = new Error('device unreadable');
+        setTimeout(() => this.onerror?.(), 0);
+      }
+    };
+    const { container, unmount } = renderScreen(screen([]));
+    try {
+      await pickFile(container.querySelector('input[type=file]'), 'anything', { name: 'broken.csv' });
+      expect(text(container)).toMatch(/broken\.csv could not be read/);
+      expect(text(container)).toMatch(/device unreadable/);
+      // And NOT dressed up as a clean import.
+      expect(text(container)).not.toMatch(/No problems found/);
+      expect(text(container)).not.toMatch(/Added 0 properties/);
+    } finally {
+      unmount();
+      window.FileReader = prev;
+    }
+  });
+
+  it('clears a stale read failure once an import succeeds', async () => {
+    const prev = window.FileReader;
+    window.FileReader = class {
+      readAsText() { setTimeout(() => this.onerror?.(), 0); }
+    };
+    const { container, unmount } = renderScreen(screen([]));
+    try {
+      await pickFile(container.querySelector('input[type=file]'), 'x', { name: 'broken.csv' });
+      expect(text(container)).toMatch(/could not be read/);
+
+      window.FileReader = prev;
+      setValue(container.querySelector('textarea'), csvText);
+      click(buttonsByText(container, /Import pasted rows/)[0]);
+      expect(text(container)).not.toMatch(/could not be read/);
+    } finally {
+      unmount();
+      window.FileReader = prev;
+    }
+  });
+});
+
+describe('the download buttons', () => {
+  /** Capture what the browser is offered, instead of letting jsdom navigate. */
+  function captureDownloads() {
+    const offered = [];
+    // revokeObjectURL is NOT an own property of window.URL in this jsdom, so its
+    // descriptor comes back undefined and defineProperty refuses it on restore.
+    // Each one is put back the way it was found, or deleted if it was not there.
+    const prevCreate = Object.getOwnPropertyDescriptor(window.URL, 'createObjectURL');
+    const prevRevoke = Object.getOwnPropertyDescriptor(window.URL, 'revokeObjectURL');
+    const prevClick = window.HTMLAnchorElement.prototype.click;
+    const put = (key, desc) => {
+      if (desc) Object.defineProperty(window.URL, key, desc);
+      else delete window.URL[key];
+    };
+    let pending = null;
+
+    Object.defineProperty(window.URL, 'createObjectURL', {
+      configurable: true,
+      value: (blob) => { pending = blob; return 'blob:test'; },
+    });
+    Object.defineProperty(window.URL, 'revokeObjectURL', { configurable: true, value: () => {} });
+    window.HTMLAnchorElement.prototype.click = function recorded() {
+      offered.push({ name: this.download, blob: pending });
+    };
+
+    return {
+      offered,
+      restore() {
+        put('createObjectURL', prevCreate);
+        put('revokeObjectURL', prevRevoke);
+        window.HTMLAnchorElement.prototype.click = prevClick;
+      },
+    };
+  }
+
+  it('offers a template that imports as a valid loan', async () => {
+    const dl = captureDownloads();
+    try {
+      withScreen(screen([]), (c) => {
+        click(buttonsByText(c, /Download template/)[0]);
+      });
+      expect(dl.offered).toHaveLength(1);
+      expect(dl.offered[0].name).toBe('watchlist-template.csv');
+      const body = await dl.offered[0].blob.text();
+      const { properties, issues } = parseWatchlistCsv(body);
+      expect(issues).toEqual([]);
+      expect(properties[0].loans).toHaveLength(1);
+    } finally {
+      dl.restore();
+    }
+  });
+
+  it('exports the watchlist with its sources, and reimports to the same list', async () => {
+    const dl = captureDownloads();
+    try {
+      withScreen(screen([property()]), (c) => {
+        click(buttonsByText(c, /Export CSV/)[0]);
+      });
+      expect(dl.offered[0].name).toBe('loan-watchlist.csv');
+      const body = await dl.offered[0].blob.text();
+      expect(body).toContain('https://recorder.example.gov/doc/DOC-0001');
+      expect(body).toContain('2026-12-20');
+      expect(parseWatchlistCsv(body).issues).toEqual([]);
+      expect(parseWatchlistCsv(body).properties[0].loans[0].lender).toBe('Example Bank NA');
+    } finally {
+      dl.restore();
+    }
+  });
+
+  it('exports a documented extension on its own row', async () => {
+    const dl = captureDownloads();
+    const extended = property({
+      loans: [loan({
+        history: [{
+          type: EVENT.EXTENSION, recordedDate: '2026-11-02',
+          newMaturityDate: '2029-03-01', sourceLink: 'https://recorder.example.gov/doc/EXT-1',
+        }],
+      })],
+    });
+    try {
+      withScreen(screen([extended]), (c) => {
+        click(buttonsByText(c, /Export CSV/)[0]);
+      });
+      const body = await dl.offered[0].blob.text();
+      expect(body.split('\r\n')).toHaveLength(3);          // header, loan, extension
+      expect(body).toContain('EXT-1');
+    } finally {
+      dl.restore();
+    }
+  });
+
+  it('says so when the browser refuses the download', () => {
+    const prev = Object.getOwnPropertyDescriptor(window.URL, 'createObjectURL');
+    Object.defineProperty(window.URL, 'createObjectURL', { configurable: true, value: undefined });
+    try {
+      withScreen(screen([property()]), (c) => {
+        click(buttonsByText(c, /Export CSV/)[0]);
+        // A button that silently does nothing is indistinguishable from a
+        // broken one, which is what the swallowed catch produced before.
+        expect(text(c)).toMatch(/will not accept a download/);
+      });
+    } finally {
+      Object.defineProperty(window.URL, 'createObjectURL', prev);
+    }
   });
 });
 
