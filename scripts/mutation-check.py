@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """Break each guarded behaviour of the extraction eval, confirm a test fails.
 
-    python3 -I scripts/mutation-check.py
+    python3 -I scripts/mutation-check.py                 # every mutation
+    python3 -I scripts/mutation-check.py "debt options"  # only matching ones
+
+An argument filters mutations by a substring of their description or path. Each
+mutation still runs the WHOLE suite it belongs to — narrowing that would be a
+different and weaker check, since a mutation in one module is often caught by a
+test in another. A filtered run says so in its summary and must never be quoted
+as a clean harness.
 
 A suite that passes is only evidence if it can fail. Each mutation below is a
 plausible regression in one guard: the source is edited, the extraction
@@ -246,6 +253,37 @@ MUTATIONS = [
      "[verify] a header offering alternatives (Year Built/ Renovated) is judged as a mismatch instead of ambiguous"),
     ("src/extraction/readCheck.js", "out.inconsistentRate = checked === 0 ? null : out.inconsistent / checked;", "out.inconsistentRate = checked === 0 ? 0 : out.inconsistent / checked;",
      "[verify] an unchecked set reports an inconsistent rate of 0 instead of null"),
+    # debt options: the same deal priced against several term sheets
+    ("src/lib/debtOptions.js", "if (!Number.isFinite(sheet.interestRate)) unpriceable.push(UNPRICEABLE.NO_RATE);",
+     "if (false) unpriceable.push(UNPRICEABLE.NO_RATE);",
+     "[debt options] a term sheet with no rate is priced at the engine's 6.5% house default"),
+    ("src/lib/debtOptions.js", "if (!(sheet.loanTerm > 0)) unpriceable.push(UNPRICEABLE.NO_TERM);",
+     "if (false) unpriceable.push(UNPRICEABLE.NO_TERM);",
+     "[debt options] a term sheet with no amortisation term is priced over the engine's 25 years"),
+    ("src/lib/debtOptions.js", "financingCosts: (deal.financingCosts ?? 0) + financingCosts,",
+     "financingCosts: (deal.financingCosts ?? 0),",
+     "[debt options] the origination fee is computed and then never charged to anyone"),
+    ("src/lib/debtOptions.js", "financingCosts: (deal.financingCosts ?? 0) + financingCosts,",
+     "financingCosts: financingCosts,",
+     "[debt options] the lender's points wipe out the deal's own financing costs"),
+    ("src/lib/debtOptions.js", "feeSettled = Math.abs(nextFee - fee) < FEE_TOLERANCE;",
+     "feeSettled = true;",
+     "[debt options] an unsettled fee fixed point reports as settled"),
+    ("src/lib/debtOptions.js", "if (sheet.rateType === RATE_TYPE.FLOATING) notModelled.push(NOT_MODELLED.FLOATING_RATE);",
+     "if (false) notModelled.push(NOT_MODELLED.FLOATING_RATE);",
+     "[debt options] a floating quote priced at today's index reads as a ten-year return"),
+    ("src/lib/debtOptions.js", "const wins = better === 'high' ? o[field] > best[field] : o[field] < best[field];",
+     "const wins = o[field] > best[field];",
+     "[debt options] the equity axis leads with the MOST expensive option"),
+    ("src/lib/debtOptions.js", "const tied = readable.filter((o) => o[field] === best[field]).map((o) => o.key);",
+     "const tied = [best.key];",
+     "[debt options] a coin-toss between identical quotes is presented as a finding"),
+    ("src/lib/debtOptions.js", "const sharedBindingConstraint = priced.length > 1 && bindings.size === 1",
+     "const sharedBindingConstraint = bindings.size === 1",
+     "[debt options] a lone term sheet reports that every lender is stopped the same way"),
+    ("src/lib/debtOptions.js", "comparable: priced.length > 1 && incomparable.length === 0,",
+     "comparable: priced.length > 1,",
+     "[debt options] a floating snapshot and a ten-year fixed quote are called comparable"),
     # extraction endpoint and live review
     ("server/src/routes/extractions.js", "      } else if (!sameValue(e.value, predicted.value)) {", "      } else if (false) {",
      "[extraction endpoint] a review can 'confirm' a value the model did not extract"),
@@ -303,12 +341,19 @@ def run_tests(path="src/extraction/x"):
 
 
 def main():
+    filters = [a for a in sys.argv[1:] if not a.startswith("-")]
+    selected = [m for m in MUTATIONS
+                if not filters or any(f in m[3] or f in m[0] for f in filters)]
+    if filters and not selected:
+        print(f"no mutation matches {filters!r}")
+        return 2
+
     if run_tests() != 0 or run_tests("src/x") != 0 or (run_tests("server/x") not in (0, None)):
         print("baseline: tests already fail; fix them before mutating")
         return 2
 
     caught = survived = stale = unrun = 0
-    for path, old, new, what in MUTATIONS:
+    for path, old, new, what in selected:
         f = ROOT / path
         original = f.read_text()
         n = original.count(old)
@@ -332,8 +377,9 @@ def main():
             survived += 1
             print(f"SURVIVED  {what}  ({path})")
 
-    total = len(MUTATIONS)
-    print(f"\n{caught}/{total} caught, {survived} survived, {stale} stale, {unrun} unrun")
+    total = len(selected)
+    scope = f"FILTERED by {filters!r} — {total} of {len(MUTATIONS)}" if filters else f"{total}"
+    print(f"\n{caught}/{scope} caught, {survived} survived, {stale} stale, {unrun} unrun")
     return 0 if caught == total else 1
 
 
