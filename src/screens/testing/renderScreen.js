@@ -139,7 +139,9 @@ export function setValue(el, value) {
   if (!el) throw new Error('setValue: no element');
   const proto = el instanceof window.HTMLSelectElement
     ? window.HTMLSelectElement.prototype
-    : window.HTMLInputElement.prototype;
+    : el instanceof window.HTMLTextAreaElement
+      ? window.HTMLTextAreaElement.prototype
+      : window.HTMLInputElement.prototype;
   const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
   act(() => {
     setter.call(el, String(value));
