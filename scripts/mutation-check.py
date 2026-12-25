@@ -253,6 +253,15 @@ MUTATIONS = [
      "[verify] a header offering alternatives (Year Built/ Renovated) is judged as a mismatch instead of ambiguous"),
     ("src/extraction/readCheck.js", "out.inconsistentRate = checked === 0 ? null : out.inconsistent / checked;", "out.inconsistentRate = checked === 0 ? 0 : out.inconsistent / checked;",
      "[verify] an unchecked set reports an inconsistent rate of 0 instead of null"),
+    # the buy box explaining its own grade
+    ("src/screens/Pipeline.jsx", "      {(screen.unmeasured ?? []).length > 0 && (", "      {false && (",
+     "[box explains] a deal whose returns are withheld says nothing about why"),
+    ("src/screens/Pipeline.jsx", "      {screen.verdict === 'incomplete' && (screen.hardFailures ?? []).length > 0 && (",
+     "      {false && (",
+     "[box explains] a deal that is also outside the box hides its hard failures behind Incomplete"),
+    ("src/screens/Pipeline.jsx", "      {screen.verdict === 'incomplete' && (screen.hardFailures ?? []).length > 0 && (",
+     "      {(screen.hardFailures ?? []).length > 0 && (",
+     "[box explains] a deal that is simply Outside is told it is also outside"),
     # the inputs that had no boxes
     ("src/screens/DealModel.jsx", "    const checked = deal[spec.f] ?? spec.default ?? false;",
      "    const checked = deal[spec.f] || spec.default || false;",

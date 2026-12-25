@@ -63,7 +63,9 @@ export const OCCUPANCY_NOTE =
 export const BUY_BOX_FOOTNOTE =
   'Buy box: In box = every criterion measured and met · Review = a soft criterion missed · '
   + 'Incomplete = something material was never measured · Outside = a hard criterion missed. '
-  + 'Incomplete is not a near miss — it is a deal that has not taken the test.';
+  + 'Incomplete is not a near miss — it is a deal that has not taken the test, and it '
+  + 'OUTRANKS Outside: a deal that is both reads Incomplete, with the hard failures listed '
+  + 'beside it rather than in place of the grade.';
 
 /** Display and sort order for each verdict. Rank orders the column. */
 export const VERDICT = {

@@ -6,6 +6,7 @@ import { propertyTypes } from '../lib/propertyTypes';
 import { DEFAULT_COVENANTS } from '../lib/validation';
 import { irrQualification, IrrMark, IRR_FOOTNOTE } from './irrQualification';
 import { screenDeal, verdictRank, VERDICT, BUY_BOX_FOOTNOTE } from '../lib/buyBoxView';
+import { describeUnmeasured } from '../lib/materialInputs';
 
 // The covenant itself, read from the one place that states it. It was written
 // here as a literal 1.25 beside the sizer's own DEFAULT_DEBT_SIZING.minDSCR, so
@@ -347,6 +348,45 @@ export function BuyBoxDetail({ screen }) {
         <div style={{ marginTop: '9px', fontSize: '11px', color: 'var(--text-3)' }}>
           <span className="lbl">To finish the screen</span>{' '}
           {missingLabels.join(', ')}
+        </div>
+      )}
+
+      {/*
+        MATERIAL INPUTS, which are not criteria and are not graded.
+        The box tests size, price, vintage and occupancy and consults revenue
+        for none of them, so a missing revenue does not move this verdict — but
+        it does stop the engine returning a yield, a DSCR or an IRR, and a
+        reader looking at a row of n/a needs to know which of the two layers
+        withheld them. `describeUnmeasured` existed and had no reader at all.
+      */}
+      {(screen.unmeasured ?? []).length > 0 && (
+        <div style={{ marginTop: '9px', fontSize: '11px', color: 'var(--text-3)' }}>
+          <span className="lbl">Returns withheld</span>{' '}
+          {describeUnmeasured(screen.unmeasured)}
+          <span className="dim2">
+            {' '}— the box does not test this, so the grade above stands; the model will not
+            price the deal until it is entered.
+          </span>
+        </div>
+      )}
+
+      {/*
+        THE PRECEDENCE, SPELT OUT. An unmeasured criterion now outranks a hard
+        failure, so a deal that is BOTH grades "Incomplete" — and the hard
+        failure would otherwise be visible only as one marked row among twelve.
+        Both facts are true and a reader needs both: one says the deal has not
+        taken the test, the other says it would have failed it.
+      */}
+      {screen.verdict === 'incomplete' && (screen.hardFailures ?? []).length > 0 && (
+        <div style={{ marginTop: '6px', fontSize: '11px' }}>
+          <span className="lbl neg">Also outside the box</span>{' '}
+          <span style={{ color: 'var(--text-3)' }}>
+            {screen.hardFailures.map((r) => r.label).join(', ')}
+          </span>
+          <span className="dim2">
+            {' '}— graded Incomplete because something material is unmeasured, not because
+            this is a near miss.
+          </span>
         </div>
       )}
 
