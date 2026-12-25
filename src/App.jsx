@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { List, Calculator, Table, Split, TrendingUp, Map, FileText, FileSearch, Plus, Download, AlertTriangle } from 'lucide-react';
+import { List, Calculator, Table, Split, TrendingUp, Map, FileText, FileSearch, Plus, Download, AlertTriangle, Landmark } from 'lucide-react';
 
 import './ui/theme.css';
 import { calculateMetrics } from './lib/finance';
@@ -23,6 +23,7 @@ import Waterfall from './screens/Waterfall';
 import Sensitivity from './screens/Sensitivity';
 import MarketIntelligence from './screens/MarketIntelligence';
 import ICMemo from './screens/ICMemo';
+import DebtOptions from './screens/DebtOptions';
 import DocumentReview from './screens/DocumentReview';
 import LiveDocumentReview from './screens/LiveDocumentReview';
 
@@ -31,6 +32,9 @@ const VIEWS = [
   { key: 'model',    label: 'Deal Model',   Icon: Calculator },
   { key: 'cashflow', label: 'Cash Flow',    Icon: Table },
   { key: 'waterfall', label: 'Waterfall',   Icon: Split },
+  // Shopping debt is a different task from underwriting one deal: several
+  // quotes against one asset, with no winner column.
+  { key: 'debt',     label: 'Debt Options', Icon: Landmark },
   { key: 'sensitivity', label: 'Sensitivity', Icon: TrendingUp },
   { key: 'market',   label: 'Market Intel', Icon: Map },
   { key: 'memo',     label: 'IC Memo',      Icon: FileText },
@@ -434,6 +438,8 @@ export default function App({ documentReview = null } = {}) {
             <CashFlow deal={selected} />
           ) : view === 'waterfall' ? (
             <Waterfall deal={selected} onChange={updateDeal} />
+          ) : view === 'debt' ? (
+            <DebtOptions deal={selected} onChange={updateDeal} />
           ) : view === 'sensitivity' ? (
             <Sensitivity deal={selected} />
           ) : view === 'market' ? (
