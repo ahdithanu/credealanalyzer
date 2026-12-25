@@ -15,6 +15,11 @@ const GROUPS = [
   { key: 'opex',      label: 'OpEx' },
   { key: 'financing', label: 'Financing' },
   { key: 'exit',      label: 'Exit' },
+  // P7. Every assumption on one page, with where each value came from. The six
+  // tabs above are where you CHANGE a figure; this is where you check what the
+  // model is actually running, which previously meant opening all six and
+  // holding them in your head.
+  { key: 'all',       label: 'All assumptions' },
 ];
 
 const FIELDS = {
@@ -265,7 +270,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
           />
         </div>
         <div className="panel-bd" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: '14px' }}>
-          {FIELDS[group].map((spec) => (
+          {group === 'all' ? <AssumptionLedger deal={deal} onSet={set} /> : FIELDS[group].map((spec) => (
             <Field
               key={spec.f}
               spec={spec}
@@ -540,6 +545,92 @@ function DebtSizing({ model, deal, sized }) {
             : 'No test could be evaluated on this deal, so no loan can be sized to the credit box.'
           : <>Loan falls out of the equity share input. Switch to <span className="acc">Credit box</span> to size to the binding lender test instead.</>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Where each figure the model is running actually came from.
+ *
+ * FOUR PROVENANCES, and the difference between them is the whole point:
+ *
+ *   keyed          somebody typed it for this deal
+ *   firm default   FIRM_DEFAULTS supplied it, by property type
+ *   engine default the engine filled it from the construction or property type,
+ *                  and the form shows a placeholder rather than a value
+ *   not set        nothing supplies it and the engine treats it as absent
+ *
+ * A reader checking an underwriting wants to know which of their numbers they
+ * chose. Collapsing "keyed 6.5%" and "defaulted to 6.5%" into one column makes
+ * a deal look deliberately underwritten when half of it is house assumptions —
+ * which is exactly how a firm default ends up quoted to a committee as a view.
+ */
+function AssumptionLedger({ deal, onSet }) {
+  const rows = [];
+  for (const g of GROUPS) {
+    if (g.key === 'all') continue;
+    for (const spec of FIELDS[g.key]) {
+      if (spec.type === 'text' || spec.type === 'select' || spec.type === 'boolean') continue;
+      const stored = spec.assumption ? deal.assumptions?.[spec.f] : deal[spec.f];
+      const def = firmDefault(spec.f, deal.propertyType);
+      const keyed = stored !== undefined && stored !== null;
+      const overridden = keyed && def !== undefined && Math.abs(stored - def) > 1e-9;
+      rows.push({
+        group: g.label,
+        spec,
+        value: keyed ? stored : def,
+        source: keyed
+          ? (overridden ? 'keyed' : 'keyed, at the firm default')
+          : def !== undefined ? 'firm default'
+            : spec.placeholder ? `engine default — ${spec.placeholder}` : 'not set',
+        overridden,
+        resettable: overridden ? def : null,
+      });
+    }
+  }
+
+  const show = (row) => {
+    if (row.value === undefined || row.value === null) return NA;
+    if (row.spec.unit === 'rate') return pct(row.value, 2);
+    if (row.spec.unit === '$') return money0(row.value);
+    if (row.spec.unit === '%') return `${num(row.value, 2)}%`;
+    return `${num(row.value, row.value % 1 ? 2 : 0)}${row.spec.unit ? ` ${row.spec.unit}` : ''}`;
+  };
+
+  return (
+    <div style={{ gridColumn: '1 / -1' }}>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th>Group</th>
+            <th>Assumption</th>
+            <th className="r">Running</th>
+            <th>Source</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.group}:${row.spec.f}`}>
+              <td className="dim2">{row.group}</td>
+              <td>{row.spec.label}</td>
+              <td className="r num">{show(row)}</td>
+              <td className={row.overridden ? 'acc' : 'dim2'}>{row.source}</td>
+              <td>
+                {row.resettable !== null && (
+                  <button
+                    className="btn ghost"
+                    style={{ height: '16px', padding: '0 6px', fontSize: '10px' }}
+                    onClick={() => onSet(row.spec.f, row.resettable, Boolean(row.spec.assumption))}
+                  >
+                    reset to {row.spec.unit === 'rate' ? pct(row.resettable, 2) : num(row.resettable, 2)}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

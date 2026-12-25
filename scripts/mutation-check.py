@@ -253,6 +253,18 @@ MUTATIONS = [
      "[verify] a header offering alternatives (Year Built/ Renovated) is judged as a mismatch instead of ambiguous"),
     ("src/extraction/readCheck.js", "out.inconsistentRate = checked === 0 ? null : out.inconsistent / checked;", "out.inconsistentRate = checked === 0 ? 0 : out.inconsistent / checked;",
      "[verify] an unchecked set reports an inconsistent rate of 0 instead of null"),
+    # the assumption ledger
+    ("src/screens/DealModel.jsx", "          ? (overridden ? 'keyed' : 'keyed, at the firm default')",
+     "          ? 'keyed'",
+     "[ledger] typing the house number reads the same as not typing anything"),
+    ("src/screens/DealModel.jsx", "          : def !== undefined ? 'firm default'",
+     "          : def !== undefined ? 'keyed'",
+     "[ledger] a firm default is presented as a figure somebody chose"),
+    ("src/screens/DealModel.jsx", "        resettable: overridden ? def : null,", "        resettable: def ?? null,",
+     "[ledger] a figure sitting at the firm default offers a reset to itself"),
+    ("src/screens/DealModel.jsx", "                    onClick={() => onSet(row.spec.f, row.resettable, Boolean(row.spec.assumption))}",
+     "                    onClick={() => onSet(row.spec.f, row.resettable)}",
+     "[ledger] resetting an assumption writes to the top level, leaving the override running"),
     # the buy box explaining its own grade
     ("src/screens/Pipeline.jsx", "      {(screen.unmeasured ?? []).length > 0 && (", "      {false && (",
      "[box explains] a deal whose returns are withheld says nothing about why"),
