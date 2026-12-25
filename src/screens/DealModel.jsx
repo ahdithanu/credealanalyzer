@@ -19,6 +19,9 @@ const GROUPS = [
 
 const FIELDS = {
   site: [
+    // P3. The field was always persisted by dealStore and never had a box, so a
+    // pipeline of seven prospects read as seven rows called "Untitled deal".
+    { f: 'name', label: 'Deal name', type: 'text' },
     { f: 'location', label: 'Market', type: 'text' },
     { f: 'propertyType', label: 'Property type', type: 'select', options: propertyTypes },
     { f: 'constructionType', label: 'Construction', type: 'select', options: constructionTypes },
@@ -31,16 +34,51 @@ const FIELDS = {
     { f: 'ffe', label: 'FF&E and amenities', unit: '$' },
     { f: 'financingCosts', label: 'Financing costs', unit: '$' },
     { f: 'contingencyRate', label: 'Contingency', unit: 'rate' },
+    // Blank means the construction type's own timeframe, which is 0 for a
+    // stabilised acquisition. Typing a number here is how a reader overrides
+    // the works-budget classification the engine reports on timeline.mode.
+    { f: 'constructionMonths', label: 'Construction period', unit: 'mo', placeholder: 'construction type default' },
   ],
   revenue: [
     { f: 'grossRevenue', label: 'Gross revenue (annual)', unit: '$' },
     { f: 'vacancyRate', label: 'Stabilized vacancy', unit: '%' },
     { f: 'rentGrowth', label: 'Rent growth', unit: 'rate', assumption: true },
+    { f: 'leaseUpMonths', label: 'Lease-up', unit: 'mo', placeholder: 'property type default' },
+    // Revenue the asset is already producing during works. For a stabilised
+    // acquisition the engine defaults this to the full gross revenue, so an
+    // empty box here does NOT mean zero — hence the placeholder.
+    { f: 'inPlaceRevenue', label: 'In-place revenue', unit: '$', assumption: true,
+      placeholder: 'gross revenue when stabilised' },
   ],
   opex: [
     { f: 'operatingExpenseRatio', label: 'OpEx ratio (excl. tax)', unit: '%' },
     { f: 'expenseRecoveryRate', label: 'Expense recovery (NNN)', unit: 'rate' },
     { f: 'expenseGrowth', label: 'Expense growth', unit: 'rate', assumption: true },
+    // PROPERTY TAX, in the engine's order of authority: the bill wins, then the
+    // assessed value the rate is struck on, then the rate against project cost.
+    { f: 'propertyTaxAnnual', label: 'Property tax bill', unit: '$', placeholder: 'derive from rate' },
+    { f: 'assessedValue', label: 'Assessed value', unit: '$', placeholder: 'total project cost' },
+    { f: 'propertyTaxRate', label: 'Property tax rate', unit: '%', placeholder: 'market rate' },
+    {
+      f: 'reassessOnSale',
+      label: 'Reassess on sale',
+      type: 'boolean',
+      default: true,
+      onLabel: 'assessed at the price paid',
+      offLabel: 'carries the existing assessment',
+      // The one combination the engine cannot answer: no bill, no assessed
+      // value, and no reassessment. The carried-over assessment is a fact about
+      // the seller, so the engine strikes the rate on the price instead and
+      // reports the figure as an upper bound. Said here, at the input that
+      // causes it, rather than only on the model.
+      note: (d) => (
+        (d.reassessOnSale ?? true) === false
+        && d.propertyTaxAnnual === undefined
+        && d.assessedValue === undefined
+          ? 'No bill and no assessed value: tax is struck on the price, so the figure is an upper bound.'
+          : null
+      ),
+    },
   ],
   financing: [
     { f: 'downPayment', label: 'Equity share', unit: '%' },
@@ -187,6 +225,15 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
       n: breakEvenNote(operating, cov),
       tone: breakEvenBreach(operating, cov).breached ? 'neg' : '',
     },
+    {
+      // P2's output, which had nowhere to appear. The ratio keyed on the form
+      // EXCLUDES property tax; a reader who takes it for the whole load
+      // understates outgoings by the entire tax bill — 2.81% of basis in Harris
+      // County. Both are on the tile so neither can be mistaken for the other.
+      k: 'Expense ratio, effective', v: pct(operating.effectiveExpenseRatio, 1),
+      n: taxNote(operating, deal),
+      tone: operating.propertyTaxBasisUnknown ? 'neg' : '',
+    },
   ];
 
   return (
@@ -319,6 +366,25 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
  * implementation of it — so the tile and the flag list beside it cannot reach
  * different conclusions about the same metric.
  */
+/**
+ * What the effective expense ratio is made of, and when it is only a bound.
+ *
+ * `propertyTaxBasisUnknown` is the engine's own flag for the one combination it
+ * cannot answer — no bill, no assessed value, no reassessment — and it had no
+ * reader anywhere in the app. An upper bound presented as the figure is the
+ * kind of number that gets taken to committee.
+ */
+function taxNote(operating, deal) {
+  const tax = operating.stabilizedPropertyTax;
+  const keyed = Number.isFinite(deal.operatingExpenseRatio)
+    ? `keyed ${num(deal.operatingExpenseRatio, 1)}% excl. tax`
+    : 'keyed ratio excl. tax';
+  if (operating.propertyTaxBasisUnknown) {
+    return `${keyed} · tax ${money0(tax)} struck on the price — upper bound, no basis supplied`;
+  }
+  return `${keyed} · incl. tax ${money0(tax)}`;
+}
+
 function breakEvenNote(operating, cov) {
   const v = breakEvenBreach(operating, cov);
   if (v.breakEven === null) return 'no potential rent to solve for';
@@ -494,6 +560,27 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
         <select className="inp" value={deal[spec.f]} onChange={(e) => onSet(spec.f, e.target.value)}>
           {Object.entries(spec.options).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
         </select>
+      </div>
+    );
+  }
+  if (spec.type === 'boolean') {
+    // `?? spec.default` rather than `|| false`: an explicit false is a decision
+    // the reader made and must survive a re-render, which `||` would discard.
+    const checked = deal[spec.f] ?? spec.default ?? false;
+    const note = spec.note?.(deal) ?? null;
+    return (
+      <div className="field">
+        <label>{spec.label}</label>
+        <label className="note" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '6px' }}>
+          <input
+            type="checkbox"
+            aria-label={spec.label}
+            checked={checked}
+            onChange={(e) => onSet(spec.f, e.target.checked)}
+          />
+          {checked ? spec.onLabel : spec.offLabel}
+        </label>
+        {note && <span className="override">{note}</span>}
       </div>
     );
   }
