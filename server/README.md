@@ -20,7 +20,10 @@ Two configuration facts make that true, and both are easy to undo by accident:
    policies — the guard for the day someone points the app at the owner role.
 
 `test/isolation.test.js` asserts both directly, against a real Postgres. It is
-mutation-verified: pointing the app at the owner role fails 11 of its 12 tests.
+mutation-verified: pointing the app at the owner role fails 12 of its 14 tests.
+(Checked on 2026-12-25 against Postgres 16. The figure above said 11 of 12 and had
+gone stale as the file grew — the claim held, the count did not, which is the kind
+of number a reader checks a security property against.)
 
 ## Two database roles, deliberately
 
