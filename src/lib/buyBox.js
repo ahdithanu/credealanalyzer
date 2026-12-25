@@ -288,11 +288,17 @@ export function measure(deal = {}, { asOf, debt } = {}) {
  *   hardFailures: Array, measured: object
  * }}
  */
-export function evaluate(deal, boxKey = STRIP_CENTER_BOX.key, { asOf } = {}) {
+export function evaluate(deal, boxKey = STRIP_CENTER_BOX.key, { asOf, debt } = {}) {
   const box = BUY_BOXES[boxKey];
   if (!box) throw new Error(`unknown buy box: ${boxKey}`);
 
-  const measured = measure(deal, { asOf });
+  // `debt` is FORWARDED. It was destructured in measure() and documented as the
+  // injection point for a seller-position assessment, and evaluate() dropped
+  // it — so the only way an assessment ever reached a criterion was
+  // `deal.debtAssessment`, and every caller that passed `debt` to evaluate was
+  // silently ignored. measure()'s own tests passed because they call measure
+  // directly.
+  const measured = measure(deal, { asOf, debt });
 
   const results = box.criteria.map((c) => {
     const value = measured[c.key] ?? null;

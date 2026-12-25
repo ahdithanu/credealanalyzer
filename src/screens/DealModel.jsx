@@ -7,6 +7,8 @@ import { Panel, MetricStrip, FlagList, Seg } from '../ui/components';
 import { irrQualification, irrMarkText, IRR_FOOTNOTE, IRR_SHORT } from './irrQualification';
 import { money, money0, thousands, pct, mult, bps, num, NA } from '../lib/format';
 import { serializeDealFile, dealFileName } from '../lib/dealFile';
+import { assessExistingDebt, URGENCY } from '../lib/existingDebt';
+import { rentLift } from '../lib/rentLift';
 import { downloadText } from '../lib/fileIo';
 import { api, isMultiTenant } from '../lib/api';
 
@@ -17,6 +19,10 @@ const GROUPS = [
   { key: 'opex',      label: 'OpEx' },
   { key: 'financing', label: 'Financing' },
   { key: 'exit',      label: 'Exit' },
+  // The seller's loan and my rent study. Not underwriting inputs — neither
+  // changes a return — but the two questions that decide whether a deal is
+  // worth a phone call: why would they sell, and what is the upside worth.
+  { key: 'seller',    label: 'Seller & upside' },
   // P7. Every assumption on one page, with where each value came from. The six
   // tabs above are where you CHANGE a figure; this is where you check what the
   // model is actually running, which previously meant opening all six and
@@ -94,6 +100,34 @@ const FIELDS = {
     { f: 'interestOnlyMonths', label: 'Interest-only', unit: 'mo', assumption: true, placeholder: 'through stabilization' },
     { f: 'gpCoInvestShare', label: 'GP co-invest', unit: 'rate' },
   ],
+  seller: [
+    // `nest` writes into deal.existingDebt, which is the shape
+    // assessExistingDebt reads. Stored apart from the deal's OWN financing: the
+    // seller's loan is a fact about them, and merging the two would let a
+    // seller's 3.2% coupon price our acquisition.
+    { f: 'balance', label: 'Existing loan balance', unit: '$', nest: 'existingDebt' },
+    { f: 'rate', label: 'Existing rate', unit: '%', nest: 'existingDebt' },
+    {
+      f: 'rateType', label: 'Rate type', type: 'select', nest: 'existingDebt',
+      options: { '': { name: 'Not known' }, fixed: { name: 'Fixed' }, floating: { name: 'Floating' } },
+    },
+    { f: 'maturityDate', label: 'Maturity date', type: 'date', nest: 'existingDebt' },
+    {
+      f: 'amortizationYears', label: 'Amortization remaining', unit: 'yrs', nest: 'existingDebt',
+      placeholder: '30',
+    },
+    {
+      f: 'interestOnly', label: 'Interest only', type: 'boolean', nest: 'existingDebt',
+      default: false, onLabel: 'no principal paid down', offLabel: 'amortizing',
+    },
+    // The rent study. Per unit per month, which is how a rent comp is quoted.
+    { f: 'inPlaceRent', label: 'In-place rent / unit / mo', unit: '$', nest: 'rentStudy' },
+    { f: 'marketRent', label: 'Market rent / unit / mo', unit: '$', nest: 'rentStudy' },
+    {
+      f: 'monthlyRentIncrease', label: 'Lift / unit / mo', unit: '$', nest: 'rentStudy',
+      placeholder: 'from the two rents above',
+    },
+  ],
   exit: [
     { f: 'exitCapRate', label: 'Exit cap', unit: '%' },
     { f: 'entryCapRate', label: 'Entry cap', unit: '%' },
@@ -133,7 +167,26 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
   const ov = overrides(deal);
   const flaggedFields = new Set(flags.map((f) => f.field));
 
-  const set = (field, value, isAssumption) => {
+  /**
+   * Write a field to the one place the engine reads it from.
+   *
+   * THREE locations, because the engine has three: the deal itself, its
+   * `assumptions` bag, and a nested record like `existingDebt` or `rentStudy`
+   * that a module takes whole. A value written to the wrong one is not a bug
+   * that shows up as an error — it shows up as an input that appears to have
+   * been accepted and changes nothing.
+   */
+  const set = (field, value, isAssumption, nest) => {
+    if (nest) {
+      const next = { ...(deal[nest] || {}), [field]: value };
+      // An emptied nest is removed rather than left as a bag of undefineds:
+      // assessExistingDebt distinguishes "no loan terms supplied" from a loan
+      // described with blanks, and that distinction is the whole point of
+      // URGENCY.UNKNOWN.
+      const live = Object.entries(next).filter(([, v]) => v !== undefined && v !== '' && v !== null);
+      onChange({ ...deal, [nest]: live.length ? next : undefined });
+      return;
+    }
     if (isAssumption) {
       onChange({ ...deal, assumptions: { ...(deal.assumptions || {}), [field]: value } });
     } else {
@@ -143,6 +196,36 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
 
   const { budget, financing, operating, returns } = model;
   const cov = DEFAULT_COVENANTS;
+
+  /**
+   * The seller's loan, and my rent study.
+   *
+   * Both modules were written, tested and then reachable from nothing. Neither
+   * feeds a return: the urgency is a fact about the counterparty and the lift
+   * is a fact about the upside, and folding either into the model's IRR would
+   * be underwriting a phone call.
+   *
+   * `currentRate` is this deal's own all-in rate, which is the best available
+   * proxy for what the seller would refinance INTO today.
+   */
+  const debtAssessment = useMemo(() => assessExistingDebt({
+    existingDebt: deal.existingDebt,
+    currentRate: deal.interestRate,
+    stabilizedNOI: operating.stabilizedNOI,
+    minDSCR: cov.minDSCR,
+  }), [deal.existingDebt, deal.interestRate, operating.stabilizedNOI, cov.minDSCR]);
+
+  const lift = useMemo(() => rentLift({
+    units: deal.units,
+    inPlaceRent: deal.rentStudy?.inPlaceRent,
+    marketRent: deal.rentStudy?.marketRent,
+    monthlyRentIncrease: deal.rentStudy?.monthlyRentIncrease,
+    // The deal's OWN vacancy, not the firm's: a lift is only collected on let
+    // units, and this is the occupancy this deal is underwritten at.
+    occupancy: 1 - (Number.isFinite(deal.vacancyRate) ? deal.vacancyRate : 0) / 100,
+    capRate: deal.exitCapRate,
+    operatingExpenseRatio: deal.operatingExpenseRatio,
+  }), [deal.units, deal.rentStudy, deal.vacancyRate, deal.exitCapRate, deal.operatingExpenseRatio]);
   // The request comes off the MODEL, which states it on every path including
   // the one where the deal asked and no schedule existed to size against.
   // Reading `deal.sizeDebtToConstraints` is the screen reaching back past the
@@ -322,6 +405,8 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
       )}
 
       <MetricStrip items={metrics} />
+
+      <SellerPosition debt={debtAssessment} lift={lift} units={deal.units} />
 
       {(leveredQ || unleveredQ) && (
         <div className="dim2" style={{ fontSize: '10.5px', marginTop: '-6px' }}>{IRR_FOOTNOTE}</div>
@@ -598,12 +683,112 @@ function DebtSizing({ model, deal, sized }) {
  * a deal look deliberately underwritten when half of it is house assumptions —
  * which is exactly how a firm default ends up quoted to a committee as a view.
  */
+const URGENCY_LABEL = {
+  [URGENCY.UNKNOWN]: 'Not assessed',
+  [URGENCY.NONE]: 'No pressure',
+  [URGENCY.WATCH]: 'Watch',
+  [URGENCY.HIGH]: 'High',
+};
+
+const URGENCY_TONE = {
+  [URGENCY.UNKNOWN]: 'dim2',
+  [URGENCY.NONE]: 'pos',
+  [URGENCY.WATCH]: 'warn',
+  [URGENCY.HIGH]: 'neg',
+};
+
+/**
+ * Why they might sell, and what the upside is worth.
+ *
+ * Two panels' worth of facts about a deal that are NOT underwriting. Shown
+ * together because they answer the same question — is this worth a call — and
+ * kept out of the metric strip because neither is a return.
+ *
+ * "Not assessed" is a reading, not a blank. `assessExistingDebt` returns
+ * URGENCY.UNKNOWN when no loan terms were supplied, and the whole reason that
+ * state exists is that "we did not look" and "we looked and the seller is
+ * comfortable" are opposite conclusions.
+ */
+function SellerPosition({ debt, lift, units }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+      <Panel title="Seller position">
+        <div className="row gap" style={{ alignItems: 'baseline' }}>
+          <span className={`chip ${URGENCY_TONE[debt.urgency] === 'dim2' ? '' : URGENCY_TONE[debt.urgency]}`}>
+            {URGENCY_LABEL[debt.urgency] ?? debt.urgency}
+          </span>
+          {debt.freeAndClear && <span className="chip">Free and clear</span>}
+          {debt.monthsToMaturity !== null && (
+            <span className="dim2">{debt.monthsToMaturity} months to maturity</span>
+          )}
+          {debt.rateGapBps !== null && (
+            <span className="dim2">
+              {debt.rateGapBps > 0 ? '+' : ''}{bps(debt.rateGapBps)} against today
+            </span>
+          )}
+        </div>
+        {/* EVERY reason, not the worst one. A floating loan that also cannot be
+            refinanced out of the asset is two problems, and a reader who sees
+            one of them makes a different call. */}
+        <ul style={{ margin: '8px 0 0', paddingLeft: '16px', fontSize: '11px', color: 'var(--text-3)' }}>
+          {debt.reasons.map((r) => <li key={r}>{r}</li>)}
+        </ul>
+        {debt.refinanceSupportable === false && (
+          <p className="warn" style={{ marginTop: '6px' }}>
+            A refinance at today&apos;s rate does not clear {mult(DEFAULT_COVENANTS.minDSCR)} on this
+            NOI{debt.refinanceDSCR === null ? '' : ` (${mult(debt.refinanceDSCR)})`}. More equity does
+            not fix that.
+          </p>
+        )}
+      </Panel>
+
+      <Panel title="Rent lift">
+        {lift.hasUpside === null ? (
+          <p className="note">
+            Key an in-place and a market rent, or a lift per unit, to price the upside.
+            {Number.isFinite(units) && units > 0 ? '' : ' A unit count is needed too.'}
+          </p>
+        ) : lift.hasUpside === false ? (
+          <p className="note">In-place rent is at or above market, so there is no lift to capitalise.</p>
+        ) : (
+          <>
+            <MetricStrip
+              items={[
+                { k: 'Lift / unit / mo', v: money0(lift.monthlyLiftPerUnit) },
+                { k: 'Value created, net', v: money0(lift.netValueCreated), n: 'after expenses, at the exit cap' },
+                { k: 'Value created, gross', v: money0(lift.grossValueCreated), n: 'the seminar formula' },
+              ]}
+            />
+            {/*
+              The gap between the two figures, stated. The formula everyone
+              quotes capitalises the RENT, not the NOI, so it overstates the
+              value created by the whole expense load. Reporting only the gross
+              number is how a 40%-opex asset gets sold on a figure two thirds
+              too high.
+            */}
+            {lift.overstatementPct !== null && (
+              <p className="note">
+                The gross figure overstates the net by {pct(lift.overstatementPct / 100, 0)} — it
+                capitalises rent rather than NOI, so it ignores the expenses the extra rent carries.
+              </p>
+            )}
+          </>
+        )}
+        {lift.reasons.map((r) => (
+          <p key={r} className="prov" style={{ fontSize: '10.5px' }}>{r}</p>
+        ))}
+      </Panel>
+    </div>
+  );
+}
+
 function AssumptionLedger({ deal, onSet }) {
   const rows = [];
   for (const g of GROUPS) {
     if (g.key === 'all') continue;
     for (const spec of FIELDS[g.key]) {
       if (spec.type === 'text' || spec.type === 'select' || spec.type === 'boolean') continue;
+      if (spec.type === 'date' || spec.nest) continue;
       const stored = spec.assumption ? deal.assumptions?.[spec.f] : deal[spec.f];
       const def = firmDefault(spec.f, deal.propertyType);
       const keyed = stored !== undefined && stored !== null;
@@ -670,8 +855,14 @@ function AssumptionLedger({ deal, onSet }) {
 
 function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet }) {
   const isAssumption = Boolean(spec.assumption);
-  const stored = isAssumption ? deal.assumptions?.[spec.f] : deal[spec.f];
-  const def = firmDefault(spec.f, deal.propertyType);
+  const nest = spec.nest ?? null;
+  const stored = nest ? deal[nest]?.[spec.f]
+    : isAssumption ? deal.assumptions?.[spec.f]
+      : deal[spec.f];
+  // A nested record is a module's own input shape and has no firm default: the
+  // firm has a view on our vacancy rate, not on the seller's loan balance.
+  const def = nest ? undefined : firmDefault(spec.f, deal.propertyType);
+  const write = (value) => onSet(spec.f, value, isAssumption, nest);
   // Show the effective value. A field carrying only the firm default must
   // render that default, not an empty box that reads as "unset".
   const raw = stored ?? def;
@@ -681,16 +872,30 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
     return (
       <div className="field">
         <label>{spec.label}</label>
-        <select className="inp" value={deal[spec.f]} onChange={(e) => onSet(spec.f, e.target.value)}>
+        <select className="inp" value={stored ?? ''} onChange={(e) => write(e.target.value)}>
           {Object.entries(spec.options).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
         </select>
+      </div>
+    );
+  }
+  if (spec.type === 'date') {
+    return (
+      <div className="field">
+        <label>{spec.label}</label>
+        <input
+          className="inp"
+          type="date"
+          aria-label={spec.label}
+          value={stored ?? ''}
+          onChange={(e) => write(e.target.value || undefined)}
+        />
       </div>
     );
   }
   if (spec.type === 'boolean') {
     // `?? spec.default` rather than `|| false`: an explicit false is a decision
     // the reader made and must survive a re-render, which `||` would discard.
-    const checked = deal[spec.f] ?? spec.default ?? false;
+    const checked = stored ?? spec.default ?? false;
     const note = spec.note?.(deal) ?? null;
     return (
       <div className="field">
@@ -700,7 +905,7 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
             type="checkbox"
             aria-label={spec.label}
             checked={checked}
-            onChange={(e) => onSet(spec.f, e.target.checked)}
+            onChange={(e) => write(e.target.checked)}
           />
           {checked ? spec.onLabel : spec.offLabel}
         </label>
@@ -712,7 +917,7 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
     return (
       <div className="field">
         <label>{spec.label}</label>
-        <input className="inp" value={deal[spec.f] ?? ''} onChange={(e) => onSet(spec.f, e.target.value)} />
+        <input className="inp" value={stored ?? ''} onChange={(e) => write(e.target.value)} />
       </div>
     );
   }
@@ -741,7 +946,7 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
         placeholder={spec.placeholder}
         onChange={(e) => {
           const v = e.target.value === '' ? undefined : Number(e.target.value);
-          onSet(spec.f, spec.unit === 'rate' && v !== undefined ? v / 100 : v, isAssumption);
+          write(spec.unit === 'rate' && v !== undefined ? v / 100 : v);
         }}
       />
       {superseded ? (
@@ -755,7 +960,7 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
           <button
             className="btn ghost"
             style={{ height: '14px', padding: 0, fontSize: '10px', border: 0, color: 'var(--accent-bright)' }}
-            onClick={() => onSet(spec.f, def, isAssumption)}
+            onClick={() => write(def)}
           >reset</button>
         </span>
       ) : def !== undefined ? (

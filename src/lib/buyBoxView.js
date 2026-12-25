@@ -34,6 +34,7 @@
  */
 
 import { evaluate, STRIP_CENTER_BOX, SMALL_MULTIFAMILY_BOX } from './buyBox.js';
+import { assessExistingDebt } from './existingDebt.js';
 
 /**
  * Which box a property type is screened against.
@@ -117,7 +118,31 @@ export function screenDeal(deal, opts = {}) {
   const boxKey = boxForDeal(deal);
   if (!boxKey) return null;
 
-  const result = evaluate(adaptDeal(deal), boxKey, opts);
+  /**
+   * The seller's position, assessed HERE rather than expected on the deal.
+   *
+   * buyBox.js reads `deal.debtAssessment ?? debt` and nothing in the app wrote
+   * either, so the seller-urgency criterion reported "not assessed" on every
+   * deal — including ones whose loan terms were keyed in. buyBox.js cannot call
+   * assessExistingDebt itself: it is loaded by scripts/buybox.mjs under plain
+   * Node with no build step, which is why that field exists as an injection
+   * point at all. This is the layer that has both.
+   *
+   * `currentRate` is the deal's own all-in rate, the best available proxy for
+   * what the seller would refinance INTO today. Without a stabilised NOI the
+   * refinance test is skipped rather than guessed, and assessExistingDebt
+   * reports what it could not test.
+   */
+  const debt = opts.debt ?? deal.debtAssessment ?? (deal.existingDebt
+    ? assessExistingDebt({
+      existingDebt: deal.existingDebt,
+      asOf: opts.asOf,
+      currentRate: finite(deal.interestRate),
+      stabilizedNOI: opts.stabilizedNOI ?? deal.metrics?.operating?.stabilizedNOI ?? null,
+    })
+    : undefined);
+
+  const result = evaluate(adaptDeal(deal), boxKey, { ...opts, debt });
 
   // A note explains an absence the reader can see a value for elsewhere in the
   // app. Without this the occupancy row reads `n/a` on a deal whose Deal Model

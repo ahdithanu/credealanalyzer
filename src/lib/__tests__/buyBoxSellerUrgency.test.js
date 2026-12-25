@@ -113,3 +113,85 @@ describe('maturity travels with it', () => {
     expect(measure(fitting, { debt }).monthsToMaturity).toBeNull();
   });
 });
+
+/**
+ * The wiring that was missing.
+ *
+ * buyBox.js reads `deal.debtAssessment ?? debt` and NOTHING in the app wrote
+ * either, so this criterion reported "not assessed" on every deal in the
+ * pipeline — including ones whose loan terms were keyed in. buyBox.js cannot
+ * assess the loan itself: scripts/buybox.mjs loads it under plain Node with no
+ * build step, which is why the field exists as an injection point at all.
+ * buyBoxView.screenDeal is the layer that has both.
+ */
+describe('screenDeal assesses the loan on the deal', () => {
+  const dealWith = (over = {}) => ({
+    ...fitting,
+    name: 'Keyed loan',
+    constructionType: 'acquisition',
+    location: 'Houston, TX',
+    buildingSize: 18_000,
+    grossRevenue: 420_000,
+    operatingExpenseRatio: 40,
+    downPayment: 30,
+    interestRate: 6.5,
+    loanTerm: 30,
+    exitCapRate: 6,
+    holdPeriod: 5,
+    ...over,
+  });
+
+  const LOAN = {
+    balance: 1_800_000, rate: 3.4, rateType: 'fixed',
+    maturityDate: '2027-09-01', amortizationYears: 30,
+  };
+
+  it('reports an urgency derived from deal.existingDebt', async () => {
+    const { screenDeal } = await import('../buyBoxView.js');
+    const screened = screenDeal(dealWith({ existingDebt: LOAN }), { asOf: ASOF });
+    const row = urgencyOf(screened);
+    expect(row).toBeTruthy();
+    expect(row.display).not.toBe(null);
+    // Not the "nobody looked" reading, which is what it said before.
+    expect(screened.results.find((x) => x.key === 'sellerUrgency').display)
+      .not.toMatch(/not assessed/i);
+  });
+
+  it('still reads an assessment carried on the deal in preference', async () => {
+    const { screenDeal } = await import('../buyBoxView.js');
+    const carried = assessExistingDebt({ existingDebt: { balance: 0 }, asOf: ASOF });
+    const screened = screenDeal(
+      dealWith({ existingDebt: LOAN, debtAssessment: carried }),
+      { asOf: ASOF },
+    );
+    // Free and clear, from the carried assessment — not the balloon on the deal.
+    expect(urgencyOf(screened).display).toMatch(/none/i);
+  });
+
+  it('lets a caller override both', async () => {
+    const { screenDeal } = await import('../buyBoxView.js');
+    const injected = assessExistingDebt({ existingDebt: { balance: 0 }, asOf: ASOF });
+    const screened = screenDeal(dealWith({ existingDebt: LOAN }), { asOf: ASOF, debt: injected });
+    expect(urgencyOf(screened).display).toMatch(/none/i);
+  });
+
+  it('leaves a deal with no loan terms exactly as it was', async () => {
+    const { screenDeal } = await import('../buyBoxView.js');
+    const screened = screenDeal(dealWith(), { asOf: ASOF });
+    // No loan terms, so the criterion measures nothing and its display is null,
+    // which every surface renders as an explicit absence. What matters is that
+    // it is NOT 'none': absence of data is not absence of urgency, and the two
+    // are opposite conclusions.
+    expect(urgencyOf(screened).display).toBeNull();
+    expect(screened.measured.sellerUrgency).toBeNull();
+  });
+
+  it('does not change the verdict, because urgency is reported and not graded', async () => {
+    const { screenDeal } = await import('../buyBoxView.js');
+    const without = screenDeal(dealWith(), { asOf: ASOF });
+    const withLoan = screenDeal(dealWith({ existingDebt: LOAN }), { asOf: ASOF });
+    expect(withLoan.verdict).toBe(without.verdict);
+    expect(withLoan.passed).toBe(without.passed);
+    expect(withLoan.failed).toBe(without.failed);
+  });
+});
