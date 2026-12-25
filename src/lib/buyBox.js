@@ -59,7 +59,9 @@ const yrs = (n) => (n === null ? null : `${n.toFixed(1)} yr`);
  * They are separate so the report can show the measured value on a failure,
  * which is the only part anyone reads.
  */
-function range(key, label, { min = null, max = null, severity = 'hard', format = String, note }) {
+function range(key, label, {
+  min = null, max = null, exclusiveMax = null, severity = 'hard', format = String, note,
+}) {
   return {
     key,
     label,
@@ -68,11 +70,16 @@ function range(key, label, { min = null, max = null, severity = 'hard', format =
     threshold: [
       min === null ? null : `at least ${format(min)}`,
       max === null ? null : `at most ${format(max)}`,
+      // `below`, not `at most`. The distinction is the whole of rule 5: paying
+      // EXACTLY replacement cost is not buying below replacement cost, and an
+      // inclusive bound would pass it.
+      exclusiveMax === null ? null : `below ${format(exclusiveMax)}`,
     ].filter(Boolean).join(', '),
     test(value) {
       if (value === null) return 'unknown';
       if (min !== null && value < min) return 'fail';
       if (max !== null && value > max) return 'fail';
+      if (exclusiveMax !== null && value >= exclusiveMax) return 'fail';
       return 'pass';
     },
     format,
@@ -186,6 +193,20 @@ export const SMALL_MULTIFAMILY_BOX = {
         + 'fits. See src/lib/existingDebt.js.',
     }),
     range('occupancyPct', 'Occupancy', { min: 80, max: 100, severity: 'soft', format: pct }),
+    range('pricePerUnitVsReplacementPct', 'Price vs replacement cost', {
+      exclusiveMax: 100, format: pct,
+      note: 'Rule 5: buy below replacement cost. HARD, because paying more per door than it '
+        + 'costs to build one is a bet on the market rather than on the asset — and the '
+        + 'builder competing with you has no such problem. Needs a replacement cost per '
+        + 'unit keyed on the deal; without one this reads unmeasured, not passed.',
+    }),
+    range('rentToPricePct', 'Rent to price (1% rule)', {
+      min: 1, severity: 'soft', format: (n) => `${n.toFixed(2)}%`,
+      note: 'Rule 2: at $100,000 a door the rent should be about $1,000 a month. SOFT — it is '
+        + 'a sanity check on price, not a test an asset passes or fails, and it reads low in '
+        + 'every market where appreciation is doing the work. Measured on in-place revenue '
+        + 'where one is keyed; gross potential flatters it by exactly the vacancy.',
+    }),
   ],
 };
 
@@ -260,6 +281,42 @@ export function measure(deal = {}, { asOf, debt } = {}) {
     // silently reporting a comfortable seller.
     sellerUrgency: (deal.debtAssessment ?? debt)?.urgency ?? null,
     monthsToMaturity: (deal.debtAssessment ?? debt)?.monthsToMaturity ?? null,
+    /**
+     * PRICE AS A PERCENTAGE OF REPLACEMENT COST, per unit.
+     *
+     * Rule 5: buy below replacement cost. Expressed as a ratio rather than a
+     * dollar gap so one threshold covers every market — $448k a door against
+     * $600k to rebuild is the same finding as $90k against $120k.
+     *
+     * Null where either side is unmeasured, which is the common case: a
+     * replacement cost per unit is a number somebody has to go and get, and a
+     * rule nobody has the input for reads as unmeasured rather than as passed.
+     */
+    pricePerUnitVsReplacementPct: (() => {
+      const replacement = finite(deal.replacementCostPerUnit);
+      const perUnit = price !== null && units ? price / units : null;
+      if (replacement === null || replacement <= 0 || perUnit === null) return null;
+      return (perUnit / replacement) * 100;
+    })(),
+
+    /**
+     * THE 1% RULE: monthly rent per unit against price per unit.
+     *
+     * At $100,000 a door the rent should be about $1,000 a month. Measured off
+     * the IN-PLACE revenue where one is keyed, because the rule is about rent
+     * being collected rather than rent the schedule hopes for; gross potential
+     * is the fallback and flatters the ratio by exactly the vacancy.
+     *
+     * Rent only. `otherIncome` is a separate field precisely so that laundry
+     * and parking cannot be counted as rent in this test.
+     */
+    rentToPricePct: (() => {
+      const perUnit = price !== null && units ? price / units : null;
+      const annualRent = finite(deal.assumptions?.inPlaceRevenue) ?? finite(deal.grossRevenue);
+      if (perUnit === null || perUnit <= 0 || annualRent === null || !units) return null;
+      return ((annualRent / units / 12) / perUnit) * 100;
+    })(),
+
     largestTenantShare: roll?.largestTenantShare ?? null,
     restaurantSharePct: roll?.restaurantSharePct ?? null,
     waltYears: roll?.waltYears ?? null,

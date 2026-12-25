@@ -511,11 +511,31 @@ export function runModel(deal = {}, overrides = {}) {
     downPayment = 25,
     interestRate = 6.5,
     loanTerm = 25,
-    grossRevenue = 0,
+    grossRevenue: rentRevenue = 0,
     exitCapRate = 6.5,
     holdPeriod = 5,
     location = '',
   } = deal;
+
+  /**
+   * OTHER INCOME, as its own input.
+   *
+   * Laundry, parking, pet rent, RUBS. It was previously only expressible by
+   * folding it into the rent figure, which made two different quantities one
+   * number — and the 1% rule in the buy box tests RENT against price, so a
+   * rent line carrying $40,000 of parking income passes a test it should not.
+   *
+   * Added to gross POTENTIAL revenue, so it scales with occupancy alongside
+   * rent. That matches the playbook's own formula — units x rent x 12 plus
+   * other income, the whole thing times occupancy — and is right for the lines
+   * this actually covers: an empty unit pays no RUBS and parks no car.
+   *
+   * It therefore also sits in the base the expense ratio is struck on, which is
+   * consistent with a ratio keyed off a T-12 (expenses over total income) and
+   * is why `operating.otherIncome` is reported rather than silently absorbed.
+   */
+  const otherIncome = Math.max(0, deal.otherIncome ?? 0);
+  const grossRevenue = Math.max(0, rentRevenue) + otherIncome;
 
   const typeCfg = propertyTypes[propertyType] || propertyTypes.carwash;
   const constCfg = constructionTypes[constructionType] || constructionTypes.groundUp;
@@ -1484,6 +1504,9 @@ export function runModel(deal = {}, overrides = {}) {
       propertyTaxBasisUnknown,
       /** 'billed' | 'assessed' | 'rate-on-cost' | 'in-opex' | 'unstated'. */
       propertyTaxStatus,
+      /** Rent and other income, kept apart because the 1% rule tests only rent. */
+      rentRevenue: Math.max(0, rentRevenue),
+      otherIncome,
       /**
        * 'actual' | 'budgeted', with ', stated' where the deal said so outright.
        * An actual expense is charged whole; a budgeted one is adjusted for
@@ -1598,6 +1621,7 @@ function degenerateResult({
       yieldOnCost: null, goingInCapRate: null, goingInNOI: null, acquisitionBasis: null,
       stabilizedPropertyTax: null, effectiveExpenseRatio: null, propertyTaxBasisUnknown: false,
       propertyTaxStatus: null, opexBasis: null, expenseIsActual: null,
+      rentRevenue: null, otherIncome: null,
       // An unmodelled deal has not established that any of the three specific
       // reasons applies, so the reason is unknown too rather than asserted.
       goingInCapUnavailable: null,

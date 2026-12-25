@@ -40,6 +40,11 @@ const FIELDS = {
     { f: 'constructionType', label: 'Construction', type: 'select', options: constructionTypes },
     { f: 'buildingSize', label: 'Building size', unit: 'sf' },
     { f: 'units', label: 'Units', unit: '' },
+    // Rule 5's other half. Without it the box reports the rule as unmeasured
+    // rather than passed, which is why this belongs on the form and not in a
+    // firm default: what it costs to build a door is a market fact somebody
+    // has to go and get.
+    { f: 'replacementCostPerUnit', label: 'Replacement cost / unit', unit: '$', placeholder: 'rule 5 unmeasured without it' },
   ],
   budget: [
     { f: 'purchasePrice', label: 'Land / acquisition', unit: '$' },
@@ -53,7 +58,11 @@ const FIELDS = {
     { f: 'constructionMonths', label: 'Construction period', unit: 'mo', placeholder: 'construction type default' },
   ],
   revenue: [
-    { f: 'grossRevenue', label: 'Gross revenue (annual)', unit: '$' },
+    // Relabelled from "Gross revenue". It was always the rent line, and calling
+    // it gross revenue is what let other income be folded into it — which
+    // quietly passes the 1% rule on parking income.
+    { f: 'grossRevenue', label: 'Rental revenue (annual)', unit: '$' },
+    { f: 'otherIncome', label: 'Other income (annual)', unit: '$', placeholder: 'laundry, parking, RUBS' },
     { f: 'vacancyRate', label: 'Stabilized vacancy', unit: '%' },
     { f: 'rentGrowth', label: 'Rent growth', unit: 'rate', assumption: true },
     { f: 'leaseUpMonths', label: 'Lease-up', unit: 'mo', placeholder: 'property type default' },

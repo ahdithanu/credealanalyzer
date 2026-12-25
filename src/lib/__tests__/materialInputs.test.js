@@ -25,6 +25,10 @@ const complete = {
   exitCapRate: 5.6,
   holdPeriod: 5,
   yearBuilt: 1995,
+  // Rule 5 needs a replacement cost to test against: $120,000 a door here
+  // against $150,000 to rebuild. Without it the deal reads incomplete, because
+  // a rule nobody has the input for has not been tested.
+  replacementCostPerUnit: 150_000,
   vacancyRate: 8,
 };
 
@@ -135,13 +139,30 @@ describe('A5 — deals in the same state get the same verdict', () => {
     expect(evaluate(blank, box).unmeasured.map((u) => u.key)).toEqual(['grossRevenue']);
   });
 
-  it('does not grade the box on an input the box never tests', () => {
-    // The buy box judges size, price, vintage and occupancy. Grading a deal
-    // incomplete for a revenue field it never consults would be a verdict
-    // about the wrong thing; the engine is the layer that divides by revenue.
+  it('DOES grade the box on revenue now that rule 2 consults it', () => {
+    /**
+     * THIS TEST USED TO ASSERT THE OPPOSITE, and the change is the point.
+     *
+     * When P4 landed, the box judged size, price, vintage and occupancy and
+     * consulted revenue for none of them — so grading a deal incomplete for a
+     * missing revenue would have been a verdict about the wrong thing. That was
+     * the documented deviation from the original spec, which asked for exactly
+     * that gating.
+     *
+     * Adopting the playbook's rule 2 — monthly rent against price per unit —
+     * puts revenue inside the box. A deal with no revenue has now genuinely not
+     * taken a test the box runs, so it reads incomplete, which is what the
+     * original spec asked for and is now true for a reason rather than by
+     * assertion. The engine remains the layer that WITHHOLDS returns; the box
+     * reports that a rule could not be tested.
+     */
     const blank = { ...complete };
     delete blank.grossRevenue;
-    expect(evaluate(blank, box).verdict).toBe('pass');
+    const r = evaluate(blank, box);
+    expect(r.verdict).toBe('incomplete');
+    expect(r.missing).toContain('rentToPricePct');
+    // And the other criteria are still measured and still met.
+    expect(r.hardFailures).toEqual([]);
   });
 
   it('puts an unmeasured criterion ahead of a hard failure', () => {

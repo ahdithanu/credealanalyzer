@@ -5,13 +5,24 @@ import { assessExistingDebt } from '../existingDebt';
 const BOX = SMALL_MULTIFAMILY_BOX.key;
 const ASOF = new Date('2026-12-21T00:00:00Z');
 
-/** A deal that fits the small-multifamily box on every graded criterion. */
+/**
+ * A deal that fits the small-multifamily box on every graded criterion.
+ *
+ * `replacementCostPerUnit` and a revenue are here because rule 5 and the 1%
+ * rule are graded criteria too: $120,000 a door against $150,000 to rebuild,
+ * and $1,250 a month against that price, which is 1.04%. Without them this
+ * fixture reads `incomplete` — correctly, since a rule nobody has the input
+ * for has not been tested — and every test whose subject is something else
+ * would be asserting against the wrong verdict.
+ */
 const fitting = {
   propertyType: 'multifamily',
   units: 20,
   purchasePrice: 2_400_000,
   yearBuilt: 1995,
   vacancyRate: 8,
+  replacementCostPerUnit: 150_000,
+  grossRevenue: 300_000,
 };
 
 const urgencyOf = (r) => r.results.find((x) => x.key === 'sellerUrgency');
