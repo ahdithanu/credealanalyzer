@@ -579,6 +579,29 @@ export function runModel(deal = {}, overrides = {}) {
   const reassessOnSale = deal.reassessOnSale ?? true;
   const propertyTaxBasisUnknown =
     propertyTaxAnnual === null && assessedValueInput === null && !reassessOnSale;
+
+  /**
+   * WHAT STANDS BEHIND THE TAX FIGURE, as five distinct answers.
+   *
+   * A rate of zero used to produce a tax of zero and no comment, which is
+   * correct for a jurisdiction that levies none and badly wrong for the case it
+   * is actually used for: a listing whose expenses are quoted with tax bundled
+   * inside them and not broken out. One real prospect reported an effective
+   * expense ratio equal to its keyed ratio, to the decimal, with no warning —
+   * a confident-looking figure that silently excluded the single largest
+   * operating cost an American apartment building carries.
+   *
+   * `propertyTaxInOpex` is the honest way to say that: the engine charges no
+   * separate tax AND says the keyed ratio is carrying it. 'unstated' is the
+   * remaining case — a zero rate with nothing to explain it — which charges
+   * nothing but refuses to present the result as a complete expense load.
+   */
+  const propertyTaxInOpex = deal.propertyTaxInOpex === true;
+  const propertyTaxStatus = propertyTaxInOpex ? 'in-opex'
+    : propertyTaxAnnual !== null ? 'billed'
+      : assessedValueInput !== null ? 'assessed'
+        : !(propertyTaxRate > 0) ? 'unstated'
+          : 'rate-on-cost';
   // A per-deal input, like constructionMonths, so the renovation timeline is
   // keyed rather than fixed at the property type's 15 months. Zero for a
   // stabilised acquisition: an asset that is already let does not lease up,
@@ -790,8 +813,42 @@ export function runModel(deal = {}, overrides = {}) {
    * by ~1e-11 dollars; the tests assert it to six decimals, which is where the
    * claim is honest. "Bit-for-bit" would not be.
    */
-  const opexAt = (atFullOccupancy, occ) =>
-    atFullOccupancy * ((1 - a.variableOpexShare) * houseOcc + a.variableOpexShare * occ);
+  /**
+   * WHETHER THE EXPENSE RATIO IS ALREADY AN ACTUAL.
+   *
+   * `variableOpexShare` exists because some operating cost falls away with the
+   * tenants. That is right for a figure BUDGETED at full occupancy and wrong
+   * for one taken off a T-12: a trailing-twelve expense already happened, at
+   * the occupancy the building actually ran, so adjusting it for occupancy
+   * again discounts a cost that has been paid.
+   *
+   * Ten real prospects underwritten off T-12s came out 1 to 4 percent above
+   * the sponsor's own NOI, in the same direction on all ten, and this was the
+   * gap. Reconstructing their expense figures settled the convention: the keyed
+   * ratio is struck on GROSS POTENTIAL revenue and charged IN FULL, which comes
+   * back within about 2% on seven of the ten.
+   *
+   * SO THE MULTIPLIER IS 1, NOT `houseOcc`. The first attempt at this set
+   * `variableOpexShare` to 0, which does not remove the occupancy adjustment —
+   * it replaces the deal's occupancy with the FIRM's, because the formula is
+   * `atFullOccupancy x ((1 - v) x houseOcc + v x occ)`. On a building 61% let
+   * that moved NOI 14% the wrong way. An actual expense is charged whole.
+   *
+   * The default follows the schedule: a stabilised acquisition carrying a keyed
+   * in-place revenue IS a T-12 underwriting. `operatingExpenseIsActual: false`
+   * turns it off, and `operating.opexBasis` states which convention produced a
+   * figure rather than leaving a reader to infer it from the number.
+   */
+  const trailingBasis = isStabilisedAcquisition
+    && (deal.inPlaceRevenue ?? overrides.inPlaceRevenue ?? deal.assumptions?.inPlaceRevenue) != null;
+  const expenseIsActual = deal.operatingExpenseIsActual ?? trailingBasis;
+  const opexBasis = deal.operatingExpenseIsActual !== undefined
+    ? (expenseIsActual ? 'actual, stated' : 'budgeted, stated')
+    : (expenseIsActual ? 'actual' : 'budgeted');
+
+  const opexAt = (atFullOccupancy, occ) => (expenseIsActual
+    ? atFullOccupancy
+    : atFullOccupancy * ((1 - a.variableOpexShare) * houseOcc + a.variableOpexShare * occ));
 
   // In-place income during the renovation period, on the SAME definition of NOI
   // the operating schedule and the going-in cap rate use: net of operating
@@ -850,7 +907,11 @@ export function runModel(deal = {}, overrides = {}) {
   // schedule cannot be struck on two different tax figures. Absent one, the
   // basis stays the purchase price: during a renovation the improvement has not
   // been made, so it has not been assessed either.
-  const inPlaceTax = hasInPlaceIncome
+  // The SAME rule as taxAt(): a tax the keyed ratio is already carrying must not
+  // be charged again here. Without this gate the in-place path kept billing it,
+  // so `propertyTaxInOpex` moved the stabilised NOI and left the going-in NOI
+  // untouched — one deal reporting two different conventions.
+  const inPlaceTax = hasInPlaceIncome && !propertyTaxInOpex
     ? (propertyTaxAnnual ?? (assessedValueInput ?? land) * (propertyTaxRate / 100))
     : 0;
   // Vacant space has nobody to bill, so recoveries scale with what is let.
@@ -1079,9 +1140,14 @@ export function runModel(deal = {}, overrides = {}) {
    * year, not a promise about the next five.
    */
   const assessedBasis = assessedValueInput ?? totalProjectCost;
-  const taxAt = (yr) => (propertyTaxAnnual !== null
-    ? propertyTaxAnnual * Math.pow(1 + a.assessmentGrowth, yr)
-    : assessedBasis * Math.pow(1 + a.assessmentGrowth, yr) * (propertyTaxRate / 100));
+  const taxAt = (yr) => {
+    // Tax inside the keyed ratio is charged THROUGH that ratio. Charging it
+    // again here would bill the same cost twice.
+    if (propertyTaxInOpex) return 0;
+    return propertyTaxAnnual !== null
+      ? propertyTaxAnnual * Math.pow(1 + a.assessmentGrowth, yr)
+      : assessedBasis * Math.pow(1 + a.assessmentGrowth, yr) * (propertyTaxRate / 100);
+  };
 
   const operatingMonth = (t) => {
     const yr = t / 12;
@@ -1416,6 +1482,15 @@ export function runModel(deal = {}, overrides = {}) {
       // fact about the seller; the figure above is struck on the price instead
       // and is therefore an upper bound, not the bill.
       propertyTaxBasisUnknown,
+      /** 'billed' | 'assessed' | 'rate-on-cost' | 'in-opex' | 'unstated'. */
+      propertyTaxStatus,
+      /**
+       * 'actual' | 'budgeted', with ', stated' where the deal said so outright.
+       * An actual expense is charged whole; a budgeted one is adjusted for
+       * occupancy through variableOpexShare.
+       */
+      opexBasis,
+      expenseIsActual,
     },
     timeline: { constructionMonths: C, operatingMonths: N, leaseUpMonths, saleMonth: C + N - 1, mode: scheduleMode },
     // Empty on this path by construction: a model that ran had everything it
@@ -1522,6 +1597,7 @@ function degenerateResult({
       grossPotentialRevenue: null, stabilizedOutgoings: null, breakEvenOccupancy: null,
       yieldOnCost: null, goingInCapRate: null, goingInNOI: null, acquisitionBasis: null,
       stabilizedPropertyTax: null, effectiveExpenseRatio: null, propertyTaxBasisUnknown: false,
+      propertyTaxStatus: null, opexBasis: null, expenseIsActual: null,
       // An unmodelled deal has not established that any of the three specific
       // reasons applies, so the reason is unknown too rather than asserted.
       goingInCapUnavailable: null,

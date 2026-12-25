@@ -258,8 +258,9 @@ describe('the effective expense ratio tile', () => {
   it('reports the ratio including tax, and names the tax', () => {
     withScreen(form().element, (c) => {
       expect(text(c)).toContain('Expense ratio, effective');
-      // Both figures, so the keyed ratio cannot be mistaken for the whole load.
-      expect(text(c)).toMatch(/keyed 42\.0% excl\. tax/);
+      // Both figures, so the keyed ratio cannot be mistaken for the whole load,
+      // and the convention that produced it is named rather than assumed.
+      expect(text(c)).toMatch(/keyed 42\.0% \(budgeted, adjusted for occupancy\)/);
       expect(text(c)).toMatch(/incl\. tax \$/);
     });
   });
@@ -270,6 +271,42 @@ describe('the effective expense ratio tile', () => {
     withScreen(form().element, (c) => {
       const shown = `${(model.operating.effectiveExpenseRatio * 100).toFixed(1)}%`;
       expect(text(c)).toContain(shown);
+    });
+  });
+
+  it('says when the figure contains NO tax at all', () => {
+    // A listing that quotes expenses with tax bundled inside them gets keyed
+    // with `propertyTaxRate: 0`, because there is no other way to say it. The
+    // tile used to report an effective ratio equal to the keyed ratio, to the
+    // decimal, with no warning — a confident figure missing the single largest
+    // operating cost an American apartment building carries.
+    const noRate = { ...BASE, propertyTaxRate: 0 };
+    expect(runModel(noRate).operating.propertyTaxStatus).toBe('unstated');
+    withScreen(form(noRate).element, (c) => {
+      expect(text(c)).toMatch(/NO TAX of any kind is in this figure/);
+      expect(text(c)).toMatch(/no bill, no assessed value, no rate/);
+    });
+  });
+
+  it('says when the keyed ratio is carrying the tax itself', () => {
+    const inOpex = { ...BASE, propertyTaxInOpex: true };
+    expect(runModel(inOpex).operating.propertyTaxStatus).toBe('in-opex');
+    withScreen(form(inOpex).element, (c) => {
+      expect(text(c)).toMatch(/tax is inside that ratio, not separated/);
+      // And the opposite reading of the same tile: this IS the whole load.
+      expect(text(c)).toMatch(/this figure IS the whole load/);
+      expect(text(c)).not.toMatch(/incl\. tax/);
+    });
+  });
+
+  it('names the opex convention the figure was struck on', () => {
+    withScreen(form().element, (c) => {
+      expect(text(c)).toMatch(/budgeted, adjusted for occupancy/);
+    });
+    const t12 = { ...BASE, assumptions: { inPlaceRevenue: 1_700_000 } };
+    expect(runModel(t12).operating.opexBasis).toBe('actual');
+    withScreen(form(t12).element, (c) => {
+      expect(text(c)).toMatch(/actual, charged whole/);
     });
   });
 

@@ -73,6 +73,28 @@ const FIELDS = {
     { f: 'assessedValue', label: 'Assessed value', unit: '$', placeholder: 'total project cost' },
     { f: 'propertyTaxRate', label: 'Property tax rate', unit: '%', placeholder: 'market rate' },
     {
+      f: 'propertyTaxInOpex',
+      label: 'Tax inside the OpEx ratio',
+      type: 'boolean',
+      default: false,
+      onLabel: 'the keyed ratio already carries it',
+      offLabel: 'tax is charged separately',
+      note: (d) => (d.propertyTaxInOpex === true
+        ? 'No separate tax is charged. The effective ratio IS the whole load.'
+        : null),
+    },
+    {
+      f: 'operatingExpenseIsActual',
+      label: 'OpEx is a trailing actual',
+      type: 'boolean',
+      // Matches the engine: a stabilised acquisition with a keyed in-place
+      // revenue is a T-12 underwriting unless the deal says otherwise.
+      default: undefined,
+      onLabel: 'charged whole, no occupancy adjustment',
+      offLabel: 'budgeted at full occupancy, adjusted for occupancy',
+      note: () => null,
+    },
+    {
       f: 'reassessOnSale',
       label: 'Reassess on sale',
       type: 'boolean',
@@ -325,7 +347,9 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
       // County. Both are on the tile so neither can be mistaken for the other.
       k: 'Expense ratio, effective', v: pct(operating.effectiveExpenseRatio, 1),
       n: taxNote(operating, deal),
-      tone: operating.propertyTaxBasisUnknown ? 'neg' : '',
+      // A figure that excludes tax entirely is not a lesser worry than one
+      // struck on an uncertain basis; it is a bigger one.
+      tone: operating.propertyTaxBasisUnknown || operating.propertyTaxStatus === 'unstated' ? 'neg' : '',
     },
   ];
 
@@ -499,9 +523,23 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
  */
 function taxNote(operating, deal) {
   const tax = operating.stabilizedPropertyTax;
+  const basis = operating.opexBasis === 'actual' || operating.opexBasis === 'actual, stated'
+    ? 'actual, charged whole'
+    : 'budgeted, adjusted for occupancy';
   const keyed = Number.isFinite(deal.operatingExpenseRatio)
-    ? `keyed ${num(deal.operatingExpenseRatio, 1)}% excl. tax`
-    : 'keyed ratio excl. tax';
+    ? `keyed ${num(deal.operatingExpenseRatio, 1)}% (${basis})`
+    : `keyed ratio (${basis})`;
+
+  // Five answers, because there are five. A rate of zero used to render as a
+  // tax of zero with no comment, which is right for a jurisdiction that levies
+  // none and badly wrong for a listing whose expenses are quoted with tax
+  // bundled inside them — the case it is actually used for.
+  if (operating.propertyTaxStatus === 'in-opex') {
+    return `${keyed} · tax is inside that ratio, not separated — this figure IS the whole load`;
+  }
+  if (operating.propertyTaxStatus === 'unstated') {
+    return `${keyed} · NO TAX of any kind is in this figure: no bill, no assessed value, no rate`;
+  }
   if (operating.propertyTaxBasisUnknown) {
     return `${keyed} · tax ${money0(tax)} struck on the price — upper bound, no basis supplied`;
   }
