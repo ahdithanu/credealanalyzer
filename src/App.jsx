@@ -13,6 +13,8 @@ import { SAMPLE_DEALS } from './lib/sampleDeals';
 import { firmDefault } from './lib/firmDefaults';
 import { propertyTypes } from './lib/propertyTypes';
 import { exportDealsCSV } from './lib/exportCsv';
+import { parseDealFile, importDeal, SEVERITY as FILE_SEVERITY } from './lib/dealFile';
+import { readTextFile } from './lib/fileIo';
 
 import Pipeline from './screens/Pipeline';
 import DealModel from './screens/DealModel';
@@ -101,6 +103,10 @@ export default function App({ documentReview = null } = {}) {
   const [posture, setPosture] = useState('form');
   // The uploaded document open for review, as { dealId, docId }, or null.
   const [reviewTarget, setReviewTarget] = useState(null);
+  // What the last deal-file import did, as lines the notice band renders. Kept
+  // apart from storageState: a bad file is not a storage failure, and a notice
+  // that confuses the two sends somebody to check the wrong thing.
+  const [importNotices, setImportNotices] = useState([]);
   const session = useSession();
 
   // ── Hydration ────────────────────────────────────────────────────────────
@@ -157,6 +163,52 @@ export default function App({ documentReview = null } = {}) {
     // deleted deals to make room must stop being told their work is not saved.
     setStorageState((s) => ({ ...s, writeError: ok ? null : error }));
   }, [deals, hydrated]);
+
+  /**
+   * Read a deal file the user picked, and add it WITHOUT replacing anything.
+   *
+   * Every outcome is reported: a file that is not a deal file, a file from a
+   * newer build, types that had to be coerced, and an id that collided with a
+   * deal already in the pipeline. The import is additive by construction — see
+   * importDeal() — so the worst case here is an extra row, never lost work.
+   */
+  const importDealFile = async (file) => {
+    setImportNotices([]);
+    let text;
+    try {
+      text = await readTextFile(file);
+    } catch (err) {
+      setImportNotices([`${file?.name || 'That file'} could not be read: ${err.message}`]);
+      return;
+    }
+
+    const { deal, issues } = parseDealFile(text);
+    if (!deal) {
+      setImportNotices(issues.map((i) => i.reason));
+      return;
+    }
+
+    const lines = issues
+      .filter((i) => i.severity === FILE_SEVERITY.WARNING)
+      .map((i) => i.reason);
+
+    // Computed against `deals` in scope, NOT inside a setDeals updater. React
+    // defers the updater, so a collision line pushed from inside it landed
+    // after setImportNotices had already read the array — the import happened
+    // and the notice said only "Imported <name>", with the collision silent.
+    const out = importDeal(deals, deal);
+    if (out.renamed) {
+      lines.unshift(
+        `A deal with id ${deal.id} is already in the pipeline`
+        + `${out.collidedWith?.name ? ` (${out.collidedWith.name})` : ''}, `
+        + `so this one was added as "${out.imported.name}". Nothing was replaced.`,
+      );
+    }
+    setDeals(withMetrics(out.deals));
+    setSelectedId(out.imported.id);
+    setImportNotices(lines.length ? lines : [`Imported ${deal.name ?? 'the deal'}.`]);
+    setView('model');
+  };
 
   const selected = useMemo(
     () => deals.find((d) => d.id === selectedId) ?? deals[0] ?? null,
@@ -335,6 +387,14 @@ export default function App({ documentReview = null } = {}) {
         {notices.map((text) => (
           <div className="notice" key={text}><AlertTriangle size={14} /><span>{text}</span></div>
         ))}
+        {importNotices.map((text) => (
+          <div className="notice" key={text}>
+            <AlertTriangle size={14} />
+            <span>{text}</span>
+            <span className="spacer" />
+            <button className="btn ghost" onClick={() => setImportNotices([])}>Dismiss</button>
+          </div>
+        ))}
 
         <main className={`content${view === "memo" ? " flush" : ""}`}>
           {showDocuments ? (
@@ -346,14 +406,22 @@ export default function App({ documentReview = null } = {}) {
                 onApplyDeal={updateDeal}
               />
             )
+          ) : view === 'pipeline' ? (
+            // BEFORE the empty-deal check, deliberately. The empty state used to
+            // replace this screen entirely, which hid the Import deal control at
+            // exactly the moment somebody has no deals and a file in their hand.
+            <Pipeline
+              deals={deals}
+              onOpen={openDeal}
+              onExport={() => exportDealsCSV(deals)}
+              onImportDeal={importDealFile}
+            />
           ) : !deals.length ? (
             <div className="empty">
               No deals yet. Create one to begin underwriting.
             </div>
           ) : needsDeal ? (
             <div className="empty">Select a deal from the pipeline.</div>
-          ) : view === 'pipeline' ? (
-            <Pipeline deals={deals} onOpen={openDeal} onExport={() => exportDealsCSV(deals)} />
           ) : view === 'model' ? (
             <DealModel
               deal={selected}

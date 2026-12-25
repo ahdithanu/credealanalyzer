@@ -55,7 +55,7 @@ const COLUMNS = [
 const stageTone = (s) =>
   s === 'Closed' ? 'pos' : s === 'IC Thursday' ? 'acc' : s === 'Under LOI' ? '' : '';
 
-export default function Pipeline({ deals, onOpen, onExport }) {
+export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null }) {
   const [view, setView] = useState('all');
   const [sort, setSort] = useState({ key: 'irr', dir: -1 });
   const [query, setQuery] = useState('');
@@ -276,6 +276,28 @@ export default function Pipeline({ deals, onOpen, onExport }) {
         <button className="btn ghost" style={{ height: '25px', fontSize: '11.5px' }} onClick={onExport}>
           Export ledger
         </button>
+        {/*
+          P6's other half. Export lives on the Deal Model, with the deal it
+          writes; import lives here, where deals arrive. An imported deal never
+          replaces one already in the pipeline — see importDeal() — so this
+          control cannot destroy somebody's open underwriting.
+        */}
+        {onImportDeal && (
+          <label className="btn ghost" style={{ height: '25px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center' }}>
+            Import deal
+            <input
+              type="file"
+              accept=".json,application/json"
+              aria-label="Import a deal file"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) onImportDeal(file);
+              }}
+            />
+          </label>
+        )}
       </div>
     </div>
   );

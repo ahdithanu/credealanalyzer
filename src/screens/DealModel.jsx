@@ -6,6 +6,8 @@ import { propertyTypes, constructionTypes } from '../lib/propertyTypes';
 import { Panel, MetricStrip, FlagList, Seg } from '../ui/components';
 import { irrQualification, irrMarkText, IRR_FOOTNOTE, IRR_SHORT } from './irrQualification';
 import { money, money0, thousands, pct, mult, bps, num, NA } from '../lib/format';
+import { serializeDealFile, dealFileName } from '../lib/dealFile';
+import { downloadText } from '../lib/fileIo';
 import { api, isMultiTenant } from '../lib/api';
 
 const GROUPS = [
@@ -121,6 +123,9 @@ const share = (part, whole) =>
 
 export default function DealModel({ deal, onChange, posture, onPosture, onOpenReview }) {
   const [group, setGroup] = useState('financing');
+  // A refused download reports itself. A button that silently does nothing is
+  // indistinguishable from a broken one.
+  const [exportError, setExportError] = useState(null);
 
   const model = useMemo(() => runModel(deal), [deal]);
   const flags = useMemo(() => validate(model, deal), [model, deal]);
@@ -263,6 +268,26 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
             </span>
           )}
           <span className="chip">{FIRM_DEFAULTS.version}</span>
+          {/*
+            P6. One deal as a file, so it can be moved to a colleague, a laptop
+            or a ticket. No BOM and an application/json type: this is a record a
+            machine reads back, not a spreadsheet Excel opens.
+          */}
+          <button
+            className="btn ghost"
+            style={{ height: '24px', fontSize: '11.5px' }}
+            title="Save this deal as a file"
+            onClick={() => {
+              const { ok, reason } = downloadText(
+                dealFileName(deal),
+                serializeDealFile(deal),
+                { bom: false, type: 'application/json' },
+              );
+              setExportError(ok ? null : reason);
+            }}
+          >
+            Export deal
+          </button>
           <Seg
             options={[{ value: 'form', label: 'Form' }, { value: 'grid', label: 'Grid' }]}
             value={posture}
@@ -287,6 +312,14 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
           ))}
         </div>
       </div>
+
+      {exportError && (
+        <p className="warn">
+          {exportError === 'unsupported'
+            ? 'This browser will not accept a download, so the deal file could not be saved.'
+            : 'The browser refused the download. Check that downloads are allowed for this site.'}
+        </p>
+      )}
 
       <MetricStrip items={metrics} />
 
