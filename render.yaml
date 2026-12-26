@@ -1,0 +1,126 @@
+# Render blueprint for the multi-tenant API.
+#
+# Apply from the repository root: Render reads this file, creates the service
+# and wires it to the database. The frontend stays on GitHub Pages; only the
+# API and Postgres live here.
+#
+# WHAT THIS FILE DELIBERATELY DOES NOT CONTAIN: a single secret value.
+# `generateValue: true` has Render mint the session signing key server-side, so
+# it exists in Render and nowhere else — not in this repository, not in a
+# dashboard field somebody pasted it into, not in a chat transcript.
+# `sync: false` marks the two WorkOS values as "ask me on apply", so they are
+# typed once into Render by whoever holds them.
+#
+# ─── THE THING MOST LIKELY TO BITE ──────────────────────────────────────────
+#
+# Isolation is a property of the database, not of the routes (server/README.md).
+# It holds because the API connects as `app_user`, which does NOT own the
+# tables — an owner silently bypasses its own row-level security policies, and
+# `FORCE ROW LEVEL SECURITY` is the second belt.
+#
+# A Render free Postgres hands out ONE user, and that user owns the database.
+# The migrations create `app_user` and `auth_user` themselves, which needs
+# CREATEROLE on that user. If Render does not grant it, the first deploy fails
+# in `npm run migrate` with a permission error — and the correct response is to
+# move to a Postgres that allows role creation, NOT to point the API at the
+# owner. A deployment where the app owns its tables looks identical in every
+# test except the twelve in server/test/isolation.test.js, and those twelve are
+# the product.
+#
+# ─── FREE TIER, HONESTLY ────────────────────────────────────────────────────
+#
+#   The web service sleeps after ~15 minutes idle; the next request pays a
+#   cold start of roughly a minute. Fine for a pilot, visible to a user.
+#
+#   A free Postgres is DELETED 30 days after creation. It is not a place to
+#   keep a client's pipeline. Export before it expires, or upgrade the
+#   database before you put anything you care about in it.
+
+databases:
+  - name: credealanalyzer-db
+    plan: free
+    region: virginia
+    postgresMajorVersion: "16"
+    # No ipAllowList. The service reaches the database over Render's private
+    # network, so leaving external access closed is both the secure setting and
+    # the working one.
+
+services:
+  - type: web
+    name: credealanalyzer-api
+    runtime: docker
+    plan: free
+    region: virginia
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: false
+    # Migrations run as the database owner before the API starts; the API then
+    # connects as app_user. Two different roles, which is the whole point.
+    #
+    # NOT `preDeployCommand`: Render's pre-deploy step needs a paid instance
+    # type, so on free it has to happen in the container's own start command.
+    #
+    # `exec` is load-bearing. The Dockerfile uses CMD in exec form on purpose so
+    # node is PID 1 and receives SIGTERM directly — the drain handler in
+    # src/index.js listens for it. A bare `sh -c "... && node ..."` leaves the
+    # shell as PID 1, the signal never reaches node, and every deploy kills
+    # requests mid-transaction. `exec` replaces the shell with node and gives
+    # the property back.
+    dockerCommand: sh -c "npm run migrate && exec node src/index.js"
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      # The API's own connection: app_user, created by the migrations.
+      # Render cannot emit a URL for a role it did not create, so this is filled
+      # in after the first successful migrate. Until then the service will not
+      # start, which is the correct failure: no app role, no isolation.
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_DATABASE_URL
+        sync: false
+
+      # The owner connection, used ONLY by the migrations.
+      - key: DATABASE_MIGRATION_URL
+        fromDatabase:
+          name: credealanalyzer-db
+          property: connectionString
+
+      # Minted by Render, never seen by anyone. config.js refuses anything
+      # under 32 bytes.
+      - key: SESSION_SIGNING_SECRET
+        generateValue: true
+
+      # Where the browser app is served from, for CORS and cookie scope.
+      - key: APP_ORIGIN
+        value: https://ahdithanu.github.io
+
+      # Payload encryption at rest. Generated here rather than reaching for
+      # KMS, which would mean an AWS account for a pilot.
+      - key: LOCAL_MASTER_KEY
+        generateValue: true
+
+      # ─── Authentication ───────────────────────────────────────────────────
+      #
+      # There is NO credential-free path here, by design. config.js refuses
+      # SSO_PROVIDER=stub in production, and mailer.js refuses both
+      # MAIL_PROVIDER=stub and MAIL_PROVIDER=log — the second because writing a
+      # live sign-in link to stdout puts a credential in the log aggregator.
+      #
+      # Those guards are right and this file does not work around them. WorkOS
+      # is free to start; fill these two on apply.
+      - key: SSO_PROVIDER
+        value: workos
+      - key: WORKOS_API_KEY
+        sync: false
+      - key: WORKOS_CLIENT_ID
+        sync: false
+      - key: WORKOS_REDIRECT_URI
+        sync: false
+
+      # Document extraction. Leave unset to run the API without it; the
+      # extraction routes then refuse rather than guess.
+      - key: ANTHROPIC_API_KEY
+        sync: false
