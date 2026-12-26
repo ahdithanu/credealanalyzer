@@ -270,6 +270,17 @@ MUTATIONS = [
     ("src/screens/DealModel.jsx", "    occupancy: 1 - (Number.isFinite(deal.vacancyRate) ? deal.vacancyRate : 0) / 100,",
      "    occupancy: 1,",
      "[seller ui] the rent lift is struck at full occupancy, charging vacant units the increase"),
+    # login passwords for the app roles
+    ("server/src/db/migrate.js", "  ].filter((r) => r.password !== undefined);",
+     "  ];",
+     "[db roles] an unset variable reaches ALTER ROLE, so the IAM path loses its credential"),
+    ("server/src/db/migrate.js", "    if (password === '') {", "    if (false) {",
+     "[db roles] an unsubstituted secret sets an empty password and locks the role out"),
+    ("server/src/db/migrate.js", "    if (password.length < 16) {", "    if (false) {",
+     "[db roles] a five-character password guards a database on the public internet"),
+    ("server/src/db/migrate.js", "      const sql = `ALTER ROLE ${client.escapeIdentifier(role)} WITH LOGIN PASSWORD ${client.escapeLiteral(password)}`;",
+     "      const sql = `ALTER ROLE \"${role}\" WITH LOGIN PASSWORD ${client.escapeLiteral(password)}`;",
+     "[db roles] a role name from the environment is interpolated into an owner-run ALTER ROLE"),
     # the operator playbook's rules
     ("src/lib/buyBox.js", "      if (exclusiveMax !== null && value >= exclusiveMax) return 'fail';",
      "      if (exclusiveMax !== null && value > exclusiveMax) return 'fail';",
