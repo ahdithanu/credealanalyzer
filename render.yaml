@@ -142,6 +142,14 @@ services:
         sync: false
       - key: WORKOS_CLIENT_ID
         sync: false
+      # Must be this service's own callback, exactly as registered with WorkOS:
+      #   https://<this service's host>.onrender.com/auth/callback
+      # Read the host off the service page — Render appends a suffix when the
+      # name is taken globally. config.js REQUIRES this in production and checks
+      # it is https and ends in /auth/callback, because the default
+      # (http://localhost:8080/auth/callback) is a valid string that nothing
+      # downstream rejects: the service would boot healthy and fail at the first
+      # sign-in with an error that reads like a WorkOS problem. DEPLOY.md § C.
       - key: WORKOS_REDIRECT_URI
         sync: false
 

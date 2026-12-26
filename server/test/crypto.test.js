@@ -203,6 +203,7 @@ function inProduction(snippet) {
       SSO_PROVIDER: 'workos',
       WORKOS_API_KEY: 'sk_test',
       WORKOS_CLIENT_ID: 'client_test',
+      WORKOS_REDIRECT_URI: 'https://api.example.com/auth/callback',
       KEY_PROVIDER: '',
       KMS_KEY_ID: '',
     },

@@ -1,14 +1,15 @@
 # Deploying
 
-Three options, cheapest first. Pick by what you need to show.
+Four options, cheapest first. Pick by what you need to show.
 
 | | shows | cost | time |
 |---|---|---|---|
 | **A. Static demo** | the underwriting engine and all seven screens | free | ~5 min |
 | **B. Local full stack** | SSO, multi-tenancy, isolation between two firms | free | ~3 min |
-| **C. AWS** | the production architecture actually running | ~$200–250/mo | ~40 min |
+| **C. Render** | the same, hosted, with real SSO | free | ~30 min + WorkOS |
+| **D. AWS** | the production architecture actually running | ~$200–250/mo | ~40 min |
 
-**A and B together cover almost everything worth showing.** C proves it deploys,
+**A and B together cover almost everything worth showing.** D proves it deploys,
 which matters less than it sounds — the architecture is legible from `infra/` and
 its tests, and a reviewer is far more likely to click a link than to read a
 CloudFormation template.
@@ -99,7 +100,190 @@ why `server/src/config.js` refuses to boot with `NODE_ENV=production` and
 
 ---
 
-## C. AWS
+## C. Render — multi-tenant, hosted, free
+
+The same server as B, on the public internet, with real SSO. Two resources:
+a free Postgres and a free web service, both described by `render.yaml`.
+
+**Read the free-tier limits in `render.yaml` before you put anything in it.**
+The short version: the service sleeps after ~15 minutes idle and costs a cold
+start of about a minute on the next request, and **a free Postgres is deleted 30
+days after it is created**. This is a pilot, not a home for a client's pipeline.
+
+### What has to be true before a single person can sign in
+
+Four things, and three of them are not in `render.yaml`. In order:
+
+1. The blueprint is applied, so the service and database exist.
+2. WorkOS has an organization with a **working SSO connection**, and the three
+   `WORKOS_*` values are in Render.
+3. `DATABASE_URL` and `AUTH_DATABASE_URL` are composed by hand from the
+   passwords Render generated.
+4. **A tenant row exists carrying that WorkOS organization id, with a verified
+   email domain.** Nothing provisions this automatically. Skip it and a
+   correctly configured sign-in fails with `unknown_org` — which reads like a
+   WorkOS problem and is not one.
+
+### 1. Apply the blueprint
+
+From the Render dashboard: **New → Blueprint**, pick this repository, branch
+`claude/enterprise-cre-analyzer-8gd4je`. Render reads `render.yaml`, shows the
+two resources, and asks for the values marked `sync: false`. Leave the WorkOS
+and `DATABASE_URL` fields blank for now — they are filled in steps 2 and 3, and
+the service is `autoDeploy: false` precisely so nothing deploys until they are.
+
+### 2. WorkOS
+
+**Which WorkOS product: SSO, not AuthKit.** `src/auth/broker.js` calls
+`GET /sso/authorize` and `POST /sso/token`, and reads a profile shaped
+`{ profile: { organization_id, email, connection_id, ... } }`. The User
+Management/AuthKit API returns a different envelope and the parser does not
+attempt to read both — deliberately, see the comment on `parseProfile`. If you
+configure AuthKit, the handshake fails with `sso_shape`.
+
+In the WorkOS dashboard:
+
+1. **API key** → `WORKOS_API_KEY` (`sk_test_…` while you are piloting).
+2. **Client ID** → `WORKOS_CLIENT_ID` (`client_…`).
+3. **Redirect URI.** Add, exactly:
+
+   ```
+   https://<your-service>.onrender.com/auth/callback
+   ```
+
+   Take `<your-service>` from the service's page in Render — Render appends a
+   suffix when the name is already taken globally, so read it rather than
+   assuming `credealanalyzer-api`. The path is `/auth` (mounted in
+   `src/app.js`) + `/callback` (`src/routes/auth.js`); it is not the SPA origin,
+   which is the usual slip. Put the same string in `WORKOS_REDIRECT_URI`.
+
+   Since config.js now *requires* this variable in production and checks that it
+   is https and ends in `/auth/callback`, a service with it unset or pointed at
+   the SPA refuses to boot instead of failing at someone's first sign-in.
+
+4. **An organization, with an SSO connection that actually completes.** The
+   organization id (`org_…`) is what step 4 needs. A WorkOS organization with no
+   connection produces an authorize URL that goes nowhere useful.
+
+**There is no email/password fallback here.** Magic-link sign-in exists
+(`src/auth/magicLink.js`) but `mailer.js` implements exactly one real provider,
+`ses` — so magic link on Render means an AWS account and a verified SES sender
+anyway. On a free Render deployment, WorkOS SSO is the only sign-in path that
+works, and `config.js` refuses `SSO_PROVIDER=stub` in production.
+
+### 3. The two connection URLs
+
+The one step a blueprint cannot do, because a connection string has to embed a
+password that Render mints at apply time. On the service's **Environment** tab,
+reveal `DB_APP_PASSWORD` and `DB_AUTH_PASSWORD`, take the host and database name
+from the database's **Internal Connection String**, and set:
+
+```
+DATABASE_URL       postgres://app_user:<DB_APP_PASSWORD>@<internal-host>/<db>
+AUTH_DATABASE_URL  postgres://auth_user:<DB_AUTH_PASSWORD>@<internal-host>/<db>
+```
+
+`npm run migrate` sets those two role passwords from those two variables on
+every deploy (`setRolePasswords` in `src/db/migrate.js`), so the roles and the
+URLs stay in step.
+
+**Do not point `DATABASE_URL` at the database owner to get past this.** An owner
+silently bypasses its own row-level security policies: every test still passes
+except the fourteen in `test/isolation.test.js`, twelve of which fail — and
+those are the product. See `server/README.md`.
+
+Now deploy. The start command runs `npm run migrate` before the API
+(`render.yaml` explains why it is not `preDeployCommand`, and why `exec` is
+load-bearing).
+
+**The failure to expect on a free Postgres:** migration 001 creates `app_user`
+and `auth_user`, which needs `CREATEROLE` on the one user Render hands out.
+Whether Render grants it is untested — the first deploy answers it. If migrate
+fails with a permission error, move to a Postgres that allows role creation.
+Do not collapse the two roles into one.
+
+### 4. Onboard the first firm
+
+The step with no automation. `src/admin/tenants.js` is a CLI and not an HTTP
+route on purpose: it writes the organization id the login path trusts to decide
+which firm a user belongs to, and marks a domain as verified. Its header says
+why that should never be reachable from the internet.
+
+Free Render has no shell on the service, so run it from your own machine against
+the database's **external** connection string:
+
+1. In the database's **Access Control**, add your current IP.
+2. Then, with `DATABASE_MIGRATION_URL` set to the external **owner** string:
+
+   ```sh
+   cd server
+   npm run tenants -- create --slug firm-x --name "Firm X" --org org_01H…
+   npm run tenants -- verify-domain --slug firm-x --domain firmx.com
+   npm run tenants -- list
+   ```
+
+   `--org` is the WorkOS organization id from step 2. It is `UNIQUE` in the
+   schema, so this cannot silently repoint an existing firm's identity provider
+   at a different tenant.
+3. **Remove your IP from the allowlist again.** An empty allowlist is the
+   correct production setting: the service reaches the database over Render's
+   private network and needs no external access.
+
+A domain may be verified for exactly one tenant — two firms both claiming
+`acme.com` would make the login path's domain check ambiguous, so the second
+attempt fails rather than deciding by row order.
+
+### 5. Preflight, before anyone else sees it
+
+```sh
+npm run sso:check
+```
+
+Everything else about the SSO path is tested against a stub or a fake transport,
+which proves this code is self-consistent and proves nothing about WorkOS. This
+makes one real call with real credentials and reports what their API actually
+returns; with `-- --code=<code from a real browser login>` it does the full
+exchange and compares the profile field by field against the parser. Run it
+before a client firm's first login, not after.
+
+Then sign in at:
+
+```
+https://<your-service>.onrender.com/auth/start?email=someone@firmx.com
+```
+
+`/auth/start` discovers the tenant from the verified domain, so nobody has to
+know their organization id.
+
+### If sign-in is refused, the code says which step was missed
+
+`/auth/callback` redirects to the SPA with `?error=<code>`. The ones that map to
+a step above:
+
+| code | what to fix |
+|---|---|
+| `unknown_org` | step 4 — no tenant carries this WorkOS organization id |
+| `domain_not_verified` | step 4 — the tenant exists, the email's domain is not verified for it |
+| `no_org` | step 2 — the handshake completed without naming an organization |
+| `unverified_email` | the IdP completed without asserting an email address |
+| `tenant_suspended` | `npm run tenants -- activate --slug firm-x` |
+| `bad_state` | a stale or replayed sign-in link; start again |
+
+Every one of these is also a `login.failed` security event with the same code,
+so a rise in `domain_not_verified` is visible as a misconfiguration rather than
+as users giving up.
+
+**AuthKit configured instead of SSO does not appear in that table.** A response
+envelope the parser cannot read is a plain `502` from `/auth/callback`, not a
+redirect to the sign-in page — `parseProfile` throws before any `LoginError`
+exists, and `/auth/callback` only converts `LoginError`s into `?error=` codes.
+Look in the service logs: the message names the top-level keys it actually
+received, with no values, which is enough to tell an AuthKit envelope from an
+SSO one.
+
+---
+
+## D. AWS
 
 ### What you need first
 

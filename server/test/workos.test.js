@@ -23,6 +23,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 process.env.SSO_PROVIDER = 'workos';
 process.env.WORKOS_API_KEY = 'sk_test_key';
@@ -228,3 +230,73 @@ function describe_mfa_claims() {
     }
   });
 }
+
+// ─── The redirect URI, in production ─────────────────────────────────────────
+
+/**
+ * Load config in a real production process with WORKOS_REDIRECT_URI set to
+ * `uri`, and report what happened.
+ *
+ * `isProd` is fixed when config.js loads, so this cannot be faked by assigning
+ * to process.env mid-suite. Pass `undefined` to leave the variable unset.
+ */
+function loadConfigInProduction(uri) {
+  const env = {
+    PATH: process.env.PATH,
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://app.example.com',
+    SESSION_SIGNING_SECRET: 'x'.repeat(48),
+    SSO_PROVIDER: 'workos',
+    WORKOS_API_KEY: 'sk_test_key',
+    WORKOS_CLIENT_ID: 'client_test',
+    KEY_PROVIDER: 'local',
+    LOCAL_MASTER_KEY: 'y'.repeat(48),
+  };
+  if (uri !== undefined) env.WORKOS_REDIRECT_URI = uri;
+
+  const out = execFileSync(process.execPath, ['-e', `
+    try { require('./src/config'); console.log('ACCEPTED'); }
+    catch (e) { console.log('REFUSED: ' + e.message); }
+  `], { cwd: path.join(__dirname, '..'), env, encoding: 'utf8' });
+  return out.trim();
+}
+
+test('production refuses to boot without WORKOS_REDIRECT_URI', () => {
+  // The bug this closes: the default is http://localhost:8080/auth/callback,
+  // which is a perfectly valid string. Nothing downstream rejects it, so the
+  // service comes up healthy and fails only at the first real sign-in, with an
+  // error that points at WorkOS rather than at the deployment.
+  assert.match(loadConfigInProduction(undefined),
+    /^REFUSED: Missing required environment variable: WORKOS_REDIRECT_URI$/);
+});
+
+test('production refuses a plaintext redirect URI', () => {
+  assert.match(loadConfigInProduction('http://api.example.com/auth/callback'),
+    /^REFUSED: WORKOS_REDIRECT_URI must be https/);
+});
+
+test('production refuses a redirect URI that is not the callback route', () => {
+  // Pointing this at the SPA is the common slip: the browser lands on a page
+  // that has no idea what to do with an authorization code.
+  const result = loadConfigInProduction('https://app.example.com/signin');
+  assert.match(result, /^REFUSED: WORKOS_REDIRECT_URI must end with \/auth\/callback/);
+  assert.match(result, /got path \/signin/);
+});
+
+test('production refuses a redirect URI that is not a URL at all', () => {
+  assert.match(loadConfigInProduction('api.example.com/auth/callback'),
+    /^REFUSED: WORKOS_REDIRECT_URI must be an absolute URL/);
+});
+
+test('production accepts the callback route, under a proxy prefix or a trailing slash', () => {
+  // All three are the same route to Express, and WorkOS matches whatever string
+  // it was registered with. Refusing these would be a guard that costs more
+  // than it catches.
+  for (const uri of [
+    'https://api.example.com/auth/callback',
+    'https://api.example.com/api/auth/callback',
+    'https://api.example.com/auth/callback/',
+  ]) {
+    assert.strictEqual(loadConfigInProduction(uri), 'ACCEPTED', uri);
+  }
+});

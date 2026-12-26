@@ -229,6 +229,34 @@ if (isProd) {
   if (config.sso.provider === 'workos') {
     required('WORKOS_API_KEY');
     required('WORKOS_CLIENT_ID');
+    // WHY THIS IS REQUIRED AND NOT DEFAULTED. Left unset, `redirectUri` above
+    // falls back to http://localhost:8080/auth/callback, and nothing in this
+    // process treats that as wrong. The service boots, /healthz is green, the
+    // sign-in button renders — and WorkOS refuses the handshake with a redirect
+    // URI mismatch that reads like a WorkOS misconfiguration. The afternoon
+    // gets spent in their dashboard over a value that was never set here. The
+    // localhost default is for development; production has to state it.
+    required('WORKOS_REDIRECT_URI');
+    let redirect;
+    try {
+      redirect = new URL(config.sso.workos.redirectUri);
+    } catch {
+      throw new Error('WORKOS_REDIRECT_URI must be an absolute URL, e.g. '
+        + `https://api.example.com/auth/callback (got ${config.sso.workos.redirectUri})`);
+    }
+    if (redirect.protocol !== 'https:') {
+      throw new Error('WORKOS_REDIRECT_URI must be https in production; WorkOS returns an '
+        + 'authorization code to it');
+    }
+    // The path that completes the handshake, as mounted in src/app.js
+    // (`/auth`) and src/routes/auth.js (`/callback`). Pointing this at the SPA
+    // origin instead of the API is the common slip, and it fails at the one
+    // moment there is a user watching. A proxy prefix such as
+    // /api/auth/callback is fine; a trailing slash is Express-equivalent.
+    if (!redirect.pathname.replace(/\/+$/, '').endsWith('/auth/callback')) {
+      throw new Error('WORKOS_REDIRECT_URI must end with /auth/callback, the route that '
+        + `completes the handshake (got path ${redirect.pathname})`);
+    }
   }
   if (!config.appOrigin.startsWith('https://')) {
     throw new Error('APP_ORIGIN must be https in production; session cookies are Secure-only');
