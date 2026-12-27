@@ -93,10 +93,13 @@ services:
     # and every deploy kills requests mid-transaction. `exec` replaces that
     # shell with node and gives the property back.
     #
-    # Chaining through an npm script instead (`npm run start:migrate`) would
-    # avoid the shell operators and be WORSE: npm would be PID 1 and node its
-    # child, which is the same lost signal by a longer route.
-    dockerCommand: npm run migrate && exec node src/index.js
+    # `node src/db/migrate.js`, NOT `npm run migrate`: the runtime image has no
+    # npm in it any more. The container image scan was red on 36 HIGH/CRITICAL
+    # findings that were all inside npm's own bundled dependencies, so the
+    # Dockerfile now deletes the package managers from the final stage. This is
+    # also what the AWS migration task has always run (infra/lib/platform.js),
+    # so the two deployments now invoke the migrations identically.
+    dockerCommand: node src/db/migrate.js && exec node src/index.js
     envVars:
       - key: NODE_ENV
         value: production
@@ -109,7 +112,7 @@ services:
       # with a short-lived token. A Render Postgres speaks scram-sha-256 and
       # nothing else, so without a password these roles cannot log in at all.
       #
-      # `npm run migrate` now reads these two and sets the passwords after the
+      # The migration step now reads these two and sets the passwords after the
       # migrations create the roles (src/db/migrate.js, setRolePasswords). Render
       # mints the values, so nobody chooses or stores them.
       - key: DB_APP_PASSWORD

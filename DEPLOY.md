@@ -152,8 +152,14 @@ the bare form, with the observed error written next to it.
 Docker Command:
 
 ```
-npm run migrate && exec node src/index.js
+node src/db/migrate.js && exec node src/index.js
 ```
+
+Not `npm run migrate`: the runtime image no longer contains npm. The container
+image scan was red on 36 HIGH/CRITICAL findings that were all inside npm's own
+bundled dependencies — none in the app's — so the Dockerfile deletes the package
+managers from the final stage. This is the same command the AWS migration task
+has always used.
 
 Applying the blueprint instead gets this right from the file.
 
@@ -178,7 +184,7 @@ ones — never a value from a terminal:
 
 `DATABASE_MIGRATION_URL` is the owner credential and the only one that should
 be linked from the database rather than typed. The API never reads it — only
-`npm run migrate` does.
+the migration step does.
 
 ### 2. WorkOS
 
@@ -231,7 +237,7 @@ DATABASE_URL       postgres://app_user:<DB_APP_PASSWORD>@<internal-host>/<db>
 AUTH_DATABASE_URL  postgres://auth_user:<DB_AUTH_PASSWORD>@<internal-host>/<db>
 ```
 
-`npm run migrate` sets those two role passwords from those two variables on
+The migration step sets those two role passwords from those two variables on
 every deploy (`setRolePasswords` in `src/db/migrate.js`), so the roles and the
 URLs stay in step.
 
