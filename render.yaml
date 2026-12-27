@@ -62,13 +62,29 @@ services:
     # NOT `preDeployCommand`: Render's pre-deploy step needs a paid instance
     # type, so on free it has to happen in the container's own start command.
     #
-    # `exec` is load-bearing. The Dockerfile uses CMD in exec form on purpose so
-    # node is PID 1 and receives SIGTERM directly — the drain handler in
-    # src/index.js listens for it. A bare `sh -c "... && node ..."` leaves the
-    # shell as PID 1, the signal never reaches node, and every deploy kills
-    # requests mid-transaction. `exec` replaces the shell with node and gives
-    # the property back.
-    dockerCommand: sh -c "npm run migrate && exec node src/index.js"
+    # NO `sh -c` WRAPPER, and this was observed rather than reasoned about. The
+    # first deploy of this service used `sh -c "npm run migrate && exec node
+    # src/index.js"` and exited 127 with
+    #
+    #   sh: line 0: npm run migrate && exec node src/index.js: not found
+    #
+    # Note what that message does NOT contain: the `sh -c` prefix. Render
+    # tokenizes this field and then hands the result to a shell of its own, so
+    # the quoted payload arrives as a single command NAME rather than as a
+    # command line. Render already gives you a shell; asking for a second one
+    # breaks the first.
+    #
+    # `exec` is still load-bearing, and it works because of that same shell. The
+    # Dockerfile uses CMD in exec form on purpose so node is PID 1 and receives
+    # SIGTERM directly — the drain handler in src/index.js listens for it.
+    # Without `exec`, Render's shell stays PID 1, the signal never reaches node,
+    # and every deploy kills requests mid-transaction. `exec` replaces that
+    # shell with node and gives the property back.
+    #
+    # Chaining through an npm script instead (`npm run start:migrate`) would
+    # avoid the shell operators and be WORSE: npm would be PID 1 and node its
+    # child, which is the same lost signal by a longer route.
+    dockerCommand: npm run migrate && exec node src/index.js
     envVars:
       - key: NODE_ENV
         value: production

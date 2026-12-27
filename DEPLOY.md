@@ -124,13 +124,61 @@ Four things, and three of them are not in `render.yaml`. In order:
    correctly configured sign-in fails with `unknown_org` — which reads like a
    WorkOS problem and is not one.
 
-### 1. Apply the blueprint
+### 1. The service
 
-From the Render dashboard: **New → Blueprint**, pick this repository, branch
-`claude/enterprise-cre-analyzer-8gd4je`. Render reads `render.yaml`, shows the
-two resources, and asks for the values marked `sync: false`. Leave the WorkOS
-and `DATABASE_URL` fields blank for now — they are filled in steps 2 and 3, and
-the service is `autoDeploy: false` precisely so nothing deploys until they are.
+Either apply the blueprint — **New → Blueprint**, this repository, branch
+`claude/enterprise-cre-analyzer-8gd4je`, which creates both resources and asks
+for the values marked `sync: false` — or use what is already there:
+
+| | |
+|---|---|
+| web service | `credealanalyzer-api` (`srv-dcom02vlk1mc73fbcpeg`), virginia, free |
+| host | `https://credealanalyzer-api.onrender.com` |
+| database | `credealanalyzer-db` (`dpg-dco1kb6c6qcc73eq9bd0-a`), PG16, free, **expires 2027-01-25** |
+
+The service was created with auto-deploy **off** and only the three non-secret
+variables set (`NODE_ENV`, `APP_ORIGIN`, `SSO_PROVIDER`). Everything secret is
+added in the dashboard rather than from a terminal, so no generated value is
+ever typed, pasted or logged anywhere outside Render.
+
+**What its first deploy established.** The Docker build works end to end — clone,
+both stages, `npm ci --omit=dev`, the SBOM copy, image push. It then exited 127
+on the start command, because `dockerCommand` was `sh -c "npm run migrate &&
+exec node src/index.js"` and Render hands that field to a shell of its own, so
+the quoted payload arrived as a single command name. `render.yaml` now carries
+the bare form, with the observed error written next to it.
+
+**So on an existing service, fix the Docker Command field first.** Settings →
+Docker Command:
+
+```
+npm run migrate && exec node src/index.js
+```
+
+Applying the blueprint instead gets this right from the file.
+
+#### The variables to add
+
+In **Environment**, with Render's own *Generate* button for the four generated
+ones — never a value from a terminal:
+
+| key | how |
+|---|---|
+| `DB_APP_PASSWORD` | Generate |
+| `DB_AUTH_PASSWORD` | Generate |
+| `SESSION_SIGNING_SECRET` | Generate (config.js refuses under 32 bytes) |
+| `LOCAL_MASTER_KEY` | Generate |
+| `DATABASE_MIGRATION_URL` | **Add from Database** → `credealanalyzer-db` → Internal Connection String |
+| `WORKOS_API_KEY` | step 2 |
+| `WORKOS_CLIENT_ID` | step 2 |
+| `WORKOS_REDIRECT_URI` | step 2 |
+| `DATABASE_URL` | step 3 — composed by hand |
+| `AUTH_DATABASE_URL` | step 3 — composed by hand |
+| `ANTHROPIC_API_KEY` | optional; unset, the extraction routes refuse rather than guess |
+
+`DATABASE_MIGRATION_URL` is the owner credential and the only one that should
+be linked from the database rather than typed. The API never reads it — only
+`npm run migrate` does.
 
 ### 2. WorkOS
 
