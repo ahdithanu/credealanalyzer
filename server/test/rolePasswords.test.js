@@ -99,25 +99,81 @@ test('sets a password on only the role it was given one for', async () => {
   assert.equal(await hasPassword(env.ownerUrl, 'auth_user'), false);
 });
 
+/**
+ * The fixture's connection string with an explicit role and password.
+ *
+ * Built through the URL parser rather than by substring replacement. The first
+ * version of this did `.replace('auth_user@', ...)`, which silently did nothing
+ * in CI: there PGPASSWORD is set, so the fixture URL is already
+ * `auth_user:<pw>@...` and the anchor it looked for does not occur. The guard
+ * that caught it is kept below, as an assertion on the built URL rather than on
+ * a comparison with the original.
+ */
+function roleUrl(base, role, password) {
+  const u = new URL(base);
+  u.username = role;
+  u.password = password;
+  return u.toString();
+}
+
+/** Connect and report what happened, rather than throwing. */
+async function tryConnect(url) {
+  const c = new Client({ connectionString: url });
+  try {
+    await c.connect();
+    const { rows } = await c.query('SELECT current_user');
+    return { ok: true, user: rows[0].current_user };
+  } catch (err) {
+    return { ok: false, message: err.message };
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
+
 test('the password it sets actually authenticates', async () => {
   // The whole point. A role with a password in the catalog that cannot connect
   // would pass every assertion above and fail in production.
+  //
+  // THE TRAP, and the reason this test probes instead of just connecting: both
+  // places this suite runs use trust authentication — the local cluster for
+  // local connections, and the CI service container via
+  // POSTGRES_HOST_AUTH_METHOD=trust. Under trust, ANY password connects. A test
+  // that connected with the right password and asserted success would therefore
+  // pass on a cluster that never looked at the credential, and would have gone
+  // on passing if setRolePasswords stopped setting passwords altogether.
+  //
+  // So the wrong password is tried first. Whether it is refused is what decides
+  // which claim this test is entitled to make.
   const password = 'another-long-enough-password';
   await setRolePasswords(env.ownerUrl, { env: { DB_AUTH_PASSWORD: password }, log: () => {} });
 
-  const url = new URL(env.authUrl.replace(/^postgres:\/\//, 'http://'));
-  const target = env.authUrl.replace('auth_user@', `auth_user:${encodeURIComponent(password)}@`);
-  assert.notEqual(target, env.authUrl, 'the fixture URL should carry the role name');
+  // Built from the OWNER url, not the auth one, so switching the role is
+  // actually exercised: the auth fixture already names auth_user, which would
+  // make the username setter dead code that no assertion here could catch.
+  const right = roleUrl(env.ownerUrl, 'auth_user', password);
+  assert.match(right, /\/\/auth_user:/, 'the fixture URL should carry role and password');
+  assert.ok(right.includes(encodeURIComponent(password)), 'and the password we just set');
 
-  const c = new Client({ connectionString: target });
-  await c.connect();
-  try {
-    const { rows } = await c.query('SELECT current_user');
-    assert.equal(rows[0].current_user, 'auth_user');
-  } finally {
-    await c.end();
+  const wrong = await tryConnect(roleUrl(env.ownerUrl, 'auth_user', `not-${password}`));
+  const good = await tryConnect(right);
+
+  // True on any cluster: the role we gave a password to can log in, as itself.
+  assert.equal(good.ok, true, `the role could not connect: ${good.message}`);
+  assert.equal(good.user, 'auth_user');
+
+  if (wrong.ok) {
+    // Three-state, not a false green. The connection above proves the role is
+    // reachable and resolves to itself; it does NOT prove the password did any
+    // work, and saying otherwise would be a lie in a security review.
+    console.log('# unknown: this cluster admits a deliberately wrong password '
+      + '(trust auth), so the credential itself was not exercised here. '
+      + 'Run `npm run sso:check`-style verification against a scram cluster to close this.');
+    return;
   }
-  assert.ok(url);   // the parse above is only a guard against a malformed fixture
+
+  // The cluster does check. Now the connection above means what it says.
+  assert.match(wrong.message, /password|authentication/i,
+    `expected an authentication failure, got: ${wrong.message}`);
 });
 
 test('setting a password does not grant the role anything new', async () => {
