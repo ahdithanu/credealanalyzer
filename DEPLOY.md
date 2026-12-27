@@ -246,9 +246,21 @@ load-bearing).
 
 **The failure to expect on a free Postgres:** migration 001 creates `app_user`
 and `auth_user`, which needs `CREATEROLE` on the one user Render hands out.
-Whether Render grants it is untested — the first deploy answers it. If migrate
-fails with a permission error, move to a Postgres that allows role creation.
-Do not collapse the two roles into one.
+Whether Render grants it is still unverified — the first successful deploy
+answers it. The failure was reproduced locally against an owner created
+`NOSUPERUSER NOCREATEROLE`, so the log line to look for is exact:
+
+```
+applying 001_tenancy.sql
+migration 001_tenancy.sql failed: permission denied to create role
+```
+
+It fails at the first migration and leaves nothing but an empty
+`schema_migrations` table, because `migrate.js` wraps each file in its own
+transaction. So this costs nothing and is re-runnable: point
+`DATABASE_MIGRATION_URL` at a Postgres that allows role creation and deploy
+again. Do not collapse the two roles into one to get past it — that is the one
+change that makes every test pass and the product false.
 
 ### 4. Onboard the first firm
 

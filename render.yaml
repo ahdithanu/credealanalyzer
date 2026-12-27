@@ -20,12 +20,24 @@
 #
 # A Render free Postgres hands out ONE user, and that user owns the database.
 # The migrations create `app_user` and `auth_user` themselves, which needs
-# CREATEROLE on that user. If Render does not grant it, the first deploy fails
-# in `npm run migrate` with a permission error — and the correct response is to
-# move to a Postgres that allows role creation, NOT to point the API at the
-# owner. A deployment where the app owns its tables looks identical in every
-# test except the twelve in server/test/isolation.test.js, and those twelve are
-# the product.
+# CREATEROLE on that user. Whether Render grants it is still unverified here.
+#
+# What that failure looks like was verified, against a local Postgres owner
+# created NOSUPERUSER NOCREATEROLE to stand in for Render's:
+#
+#   applying 001_tenancy.sql
+#   migration 001_tenancy.sql failed: permission denied to create role
+#   (exit 1)
+#
+# It fails at the FIRST migration and leaves nothing behind but an empty
+# `schema_migrations` table — migrate.js wraps each file in its own
+# transaction, so 001 rolls back whole and the same command can simply be run
+# again against a different database.
+#
+# The correct response is to move to a Postgres that allows role creation, NOT
+# to point the API at the owner. A deployment where the app owns its tables
+# looks identical in every test except the twelve in
+# server/test/isolation.test.js, and those twelve are the product.
 #
 # ─── FREE TIER, HONESTLY ────────────────────────────────────────────────────
 #
