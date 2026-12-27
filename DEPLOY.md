@@ -148,14 +148,14 @@ In the WorkOS dashboard:
 3. **Redirect URI.** Add, exactly:
 
    ```
-   https://<your-service>.onrender.com/auth/callback
+   https://credealanalyzer-api.onrender.com/auth/callback
    ```
 
-   Take `<your-service>` from the service's page in Render — Render appends a
-   suffix when the name is already taken globally, so read it rather than
-   assuming `credealanalyzer-api`. The path is `/auth` (mounted in
-   `src/app.js`) + `/callback` (`src/routes/auth.js`); it is not the SPA origin,
-   which is the usual slip. Put the same string in `WORKOS_REDIRECT_URI`.
+   That is the host Render assigned to `credealanalyzer-api` (it appends a
+   suffix only when the name is already taken globally; this one was free). The
+   path is `/auth` (mounted in `src/app.js`) + `/callback`
+   (`src/routes/auth.js`); it is not the SPA origin, which is the usual slip.
+   Put the same string in `WORKOS_REDIRECT_URI`.
 
    Since config.js now *requires* this variable in production and checks that it
    is https and ends in `/auth/callback`, a service with it unset or pointed at
@@ -249,7 +249,7 @@ before a client firm's first login, not after.
 Then sign in at:
 
 ```
-https://<your-service>.onrender.com/auth/start?email=someone@firmx.com
+https://credealanalyzer-api.onrender.com/auth/start?email=someone@firmx.com
 ```
 
 `/auth/start` discovers the tenant from the verified domain, so nobody has to
