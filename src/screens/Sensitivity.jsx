@@ -60,7 +60,7 @@ export default function Sensitivity({ deal }) {
   const hi = Math.max(...all);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: '12px', height: '100%', minHeight: 0 }}>
+    <div className="split full" style={{ '--split': '1.15fr 1fr' }}>
       {/* Scenario columns carry the screen, per wireframe 1l. */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
         <Panel title="Scenarios" right={<span className="dim" style={{ fontSize: '11px' }}>target {pct(TARGET_IRR, 0)} levered IRR</span>} flush>
@@ -117,14 +117,14 @@ export default function Sensitivity({ deal }) {
         <Panel
           title="Sensitivity"
           right={
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div className="bar tight">
               <select className="inp" style={{ height: '24px', width: 'auto', fontSize: '11px' }} value={metric} onChange={(e) => setMetric(e.target.value)}>
                 {Object.entries(METRICS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
             </div>
           }
         >
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+          <div className="bar tight" style={{ marginBottom: '12px' }}>
             <select className="inp" style={{ height: '24px', fontSize: '11px' }} value={yVar} onChange={(e) => setYVar(e.target.value)}>
               {Object.entries(VARIABLES).map(([k, v]) => <option key={k} value={k}>rows: {v.label}</option>)}
             </select>

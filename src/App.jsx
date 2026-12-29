@@ -365,7 +365,7 @@ export default function App({ documentReview = null } = {}) {
           {deals.length > 1 && view !== 'pipeline' && (
             <select
               className="inp"
-              style={{ width: 'auto', height: '26px', fontSize: '11.5px' }}
+              style={{ width: 'auto' }}
               value={selected?.id ?? ''}
               onChange={(e) => setSelectedId(Number(e.target.value))}
             >
@@ -374,7 +374,7 @@ export default function App({ documentReview = null } = {}) {
           )}
           <select
             className="inp"
-            style={{ width: 'auto', height: '26px', fontSize: '11.5px' }}
+            style={{ width: 'auto' }}
             value={role}
             onChange={(e) => switchRole(e.target.value)}
           >

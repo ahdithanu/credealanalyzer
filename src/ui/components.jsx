@@ -39,10 +39,13 @@ export function Seg({ options, value, onChange }) {
  */
 export function MetricStrip({ items }) {
   return (
-    <div className="strip">
+    // --tiles is the content's fact (how many metrics this screen shows); the
+    // breakpoints that override it live in theme.css, which is the viewport's.
+    <div className="strip" style={{ '--tiles': items.length }}>
       {items.map((m) => (
-        // Titled with the whole tile, so a note the strip has to truncate on a
-        // narrow window is still readable rather than merely cut off.
+        // Titled with the whole tile. The strip no longer truncates anything
+        // (rule 16 — a clipped figure is a different figure), so this is now a
+        // convenience rather than the only way to read a cut-off note.
         <div className="m" key={m.k} title={`${m.k}: ${m.v}${m.n ? ` — ${m.n}` : ''}`}>
           <div className="k">{m.k}</div>
           <div className={`v num ${m.tone || ''}`}>{m.v}</div>

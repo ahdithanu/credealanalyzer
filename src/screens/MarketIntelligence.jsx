@@ -48,7 +48,7 @@ export default function MarketIntelligence({ deal }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%', minHeight: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
         <span className="lbl">Market intelligence</span>
-        <select className="inp" style={{ width: 'auto', height: '26px', fontSize: '11.5px' }} value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+        <select className="inp" style={{ width: 'auto' }} value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
           {Object.entries(propertyTypes).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
         </select>
         <Seg
@@ -62,7 +62,7 @@ export default function MarketIntelligence({ deal }) {
         <DataQualityNote />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', flex: 1, minHeight: 0 }}>
+      <div className="split fill">
         <Panel title="Geography" flush style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <MarketMap
             rows={ranked.rows}
@@ -158,7 +158,7 @@ function MarketRow({ row, subject, onClick, active }) {
 function Contributions({ scored }) {
   const max = Math.max(...scored.contributions.map((c) => Math.abs(c.contribution)), 1e-9);
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: '4px 22px' }}>
+    <div className="cols tight" style={{ '--cols': 3 }}>
       {scored.contributions.map((c) => (
         <div key={c.key} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', padding: '2px 0' }} title={c.rationale}>
           <span className="dim" style={{ width: '112px', flex: 'none' }}>{c.label}</span>

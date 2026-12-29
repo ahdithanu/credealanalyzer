@@ -28,7 +28,12 @@
   --text:          #e9e9ed;
   --text-2:        #b2b6ca;
   --text-3:        #9397ab;
-  --text-4:        #75798c;
+  /* RULE 15. This grey carries column headers, section labels, metric-tile
+     labels and every data note — real text, not decoration — and the shipped
+     value (#75798c) measured 3.84:1 against --surface, under the 4.5:1 floor.
+     Lifted along its own hue and saturation, so the ramp keeps four distinct
+     steps (13.7 / 8.2 / 5.7 / 4.6) and nothing changes character. */
+  --text-4:        #828697;
 
   --line:          rgba(233, 233, 237, 0.16);
   --line-strong:   rgba(233, 233, 237, 0.28);
@@ -39,7 +44,11 @@
   --accent-dim:    #5d5294;
   --accent-deep:   #423a6a;
   --accent-wash:   rgba(145, 132, 217, 0.12);
-  --glow:          0 0 0 1px var(--accent-deep), 0 0 22px rgba(145, 132, 217, 0.18);
+  /* Rule 17: a crisp ring, not a glow. The old value carried a 22px accent
+     halo behind every focused input, which is the "blue-purple glow" the rule
+     names — and a diffuse halo is also a WORSE focus indicator than a hard
+     ring, because its edge is where the eye looks and it has none. */
+  --ring:          0 0 0 2px var(--accent-dim);
 
   --pos:           #5bbd8b;
   --pos-wash:      rgba(91, 189, 139, 0.12);
@@ -48,8 +57,35 @@
   --warn:          #d9a441;
   --warn-wash:     rgba(217, 164, 65, 0.12);
 
-  --r-sm: 4px;
-  --r-md: 8px;
+  /* RADIUS, one step per component size (craft rule 1), one step per
+     component TYPE (rule 4). xs is for chips, swatches and bars; sm for every
+     control — button, input, select, segmented control, tier card; md for
+     every panel; lg for the one page-sized card (sign-in). Anything that needs
+     a radius takes one of these four and never a literal, because a literal is
+     how two buttons end up 2px apart. Inner corners step DOWN the scale
+     (rule 2): a control inside an md panel is sm, never md. */
+  --r-xs:  3px;
+  --r-sm:  6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  /* SPACING (rule 5). Layout-level space comes off this scale and nothing
+     else: no 7, no 9, no 11, no 13, no 14, no 18, no 22. Density is bought at
+     the low end — 8 and 12 — not by inventing values between the steps.
+     Below 4px is optical adjustment, not spacing, and is exempt. */
+  --s-1:  4px;
+  --s-2:  8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-12: 48px;
+
+  /* Control heights, standing to rule 9: controls that share a row share a
+     height. Two tiers only — toolbar and compact — and a chip, which is a
+     label rather than a control and so sits between them. */
+  --h-control: 28px;
+  --h-compact: 24px;
 
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   /* 'Inter Variable' is the family @fontsource-variable ships; bare `Inter`
@@ -121,16 +157,16 @@ body {
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
 .topbar {
-  height: 52px; flex: none; padding: 0 18px;
+  min-height: 52px; flex: none; padding: 0 var(--s-4);
   border-bottom: 1px solid var(--line);
   background: var(--bg-raised);
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: var(--s-3);
 }
 .topbar h1 { margin: 0; font-size: 14px; font-weight: 550; letter-spacing: -0.01em; }
 .topbar .sub { font-size: 11.5px; color: var(--text-3); }
 .spacer { flex: 1; }
 
-.content { flex: 1; overflow: auto; padding: 18px; }
+.content { flex: 1; overflow: auto; padding: var(--s-4); }
 .content.flush { padding: 0; }
 
 /* ── type ─────────────────────────────────────────────────────────────── */
@@ -154,15 +190,20 @@ body {
   border-radius: var(--r-md);
 }
 .panel-hd {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; gap: var(--s-2);
+  padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line);
+  /* A header that does not fit WRAPS. It used to clip: the Deal Model's
+     assumption-group bar is 1046px of buttons, so at 810px and at 390px the
+     last three groups — Exit, Seller & upside, All assumptions — were simply
+     not on the screen and not reachable by any gesture. */
+  flex-wrap: wrap; row-gap: var(--s-2);
 }
-.panel-bd { padding: 14px; }
+.panel-bd { padding: var(--s-3); }
 
 .chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  height: 21px; padding: 0 7px;
-  border: 1px solid var(--line); border-radius: 3px;
+  display: inline-flex; align-items: center; gap: var(--s-1);
+  height: 22px; padding: 0 var(--s-2);
+  border: 1px solid var(--line); border-radius: var(--r-xs);
   font-size: 10.5px; color: var(--text-2); white-space: nowrap;
 }
 .chip.acc  { border-color: var(--accent-deep); color: var(--accent-bright); background: var(--accent-wash); }
@@ -171,12 +212,18 @@ body {
 .chip.warn { border-color: rgba(217,164,65,.35);  color: var(--warn); background: var(--warn-wash); }
 
 .btn {
-  height: 28px; padding: 0 11px;
-  display: inline-flex; align-items: center; gap: 6px;
+  height: var(--h-control); padding: 0 var(--s-3);
+  display: inline-flex; align-items: center; gap: var(--s-1);
   background: var(--surface-2); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--r-sm);
-  font: inherit; font-size: 12px; cursor: pointer;
+  font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
 }
+/* The compact tier. Previously every caller wrote its own inline height —
+   22px here, 24px there, 25px and 26px elsewhere — so no two toolbars in the
+   product lined up (rule 9) and no two small buttons were the same size
+   (rule 10). One class now, and the callers pass no height at all. */
+.btn.sm, .inp.sm { height: var(--h-compact); font-size: 11.5px; }
+.btn.sm { padding: 0 var(--s-2); }
 .btn:hover { border-color: var(--line-strong); background: #292c3b; }
 .btn.primary { background: var(--accent-deep); border-color: var(--accent-dim); color: var(--accent-bright); }
 .btn.primary:hover { background: #4c4278; }
@@ -185,7 +232,7 @@ body {
 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
 .seg button {
-  height: 26px; padding: 0 10px; border: 0; background: none;
+  height: var(--h-control); padding: 0 var(--s-3); border: 0; background: none;
   color: var(--text-3); font: inherit; font-size: 11.5px; cursor: pointer;
 }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -199,9 +246,9 @@ table.grid th {
   background: var(--bg-raised);
   text-align: left; font-size: 10px; font-weight: 600;
   letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-4);
-  padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); white-space: nowrap;
 }
-table.grid td { padding: 7px 10px; border-bottom: 1px solid var(--line-faint); vertical-align: middle; }
+table.grid td { padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line-faint); vertical-align: middle; }
 table.grid tbody tr:hover td { background: rgba(233,233,237,0.03); }
 table.grid tbody tr.sel td { background: var(--accent-wash); }
 table.grid .r { text-align: right; }
@@ -226,61 +273,85 @@ table.grid .sub.warnc { color: var(--warn); }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field > label { font-size: 10.5px; color: var(--text-3); }
 .inp {
-  height: 28px; padding: 0 8px; width: 100%;
+  height: var(--h-control); padding: 0 var(--s-2); width: 100%;
   background: var(--sunken); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--r-sm);
   font: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
 }
-.inp:focus { outline: none; border-color: var(--accent-dim); box-shadow: var(--glow); }
+.inp:focus { outline: none; border-color: var(--accent-bright); box-shadow: var(--ring); }
 .inp.flag  { border-color: rgba(224,115,111,.5); }
 select.inp { cursor: pointer; }
+.btn:focus-visible, .seg button:focus-visible, .rail-btn:focus-visible,
+button.chip:focus-visible, .linkish:focus-visible {
+  outline: none; border-color: var(--accent-bright); box-shadow: var(--ring);
+}
 .field .note { font-size: 10px; color: var(--text-4); }
 .field .override { font-size: 10px; color: var(--accent-bright); }
 
 /* ── metric strip ─────────────────────────────────────────────────────── */
 
-.strip { display: flex; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
-/* Every line in a tile is nowrap, and the strip clips — so on a narrow window a
-   long note ran under the next tile's border and was cut mid-glyph with nothing
-   to say it had been. Truncation is now marked (the tile carries the full text
-   as a tooltip), and the tile clips its own overflow so it can never bleed into
-   its neighbour. */
-.strip .m { flex: 1; padding: 9px 13px; min-width: 0; overflow: hidden; }
-.strip .m + .m { border-left: 1px solid var(--line); }
-.strip .m .k,
-.strip .m .v,
-.strip .m .n { overflow: hidden; text-overflow: ellipsis; }
-.strip .m .k { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-4); white-space: nowrap; }
-.strip .m .v { font-size: 17px; font-weight: 500; letter-spacing: -0.02em; margin-top: 3px; white-space: nowrap; }
-.strip .m .n { font-size: 10px; color: var(--text-4); margin-top: 2px; white-space: nowrap; }
+/* A GRID, not a flex row, and the separators are 1px gaps showing the ground
+   colour rather than a border on each tile. The flex row divided by
+   `.m + .m { border-left }` was correct on one line and wrong the moment it
+   wrapped, which is why it never wrapped — and a strip that cannot wrap has to
+   truncate instead. At 1440 this renders identically to the borders it
+   replaces; below that it reflows to 4 and then 2 columns.
+
+   Nothing in a tile is nowrap any more. RULE 16: a figure is never truncated.
+   The old `white-space: nowrap` + ellipsis turned 236 bps into "236 b…" on a
+   tablet and 82.3% into "8" on a phone, which is not a degraded reading of the
+   number, it is a different number. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(var(--tiles, 6), minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  /* `overflow: hidden` resolves this element's `min-height: auto` to 0, so as
+     a flex child in a height-constrained column it shrank to NOTHING — on a
+     390px screen the whole returns strip rendered as a 2px line while its
+     eight tiles each measured 83px. It is never the thing that gives way. */
+  flex: none;
+}
+.strip .m { background: var(--surface); padding: var(--s-3); min-width: 0; }
+.strip .m .k { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-4); }
+.strip .m .v { font-size: 17px; font-weight: 500; letter-spacing: -0.02em; margin-top: var(--s-1); overflow-wrap: anywhere; }
+.strip .m .n { font-size: 10px; color: var(--text-4); margin-top: 2px; }
 
 /* ── flags ────────────────────────────────────────────────────────────── */
 
-.flag-item { display: flex; gap: 9px; padding: 9px 12px; border-bottom: 1px solid var(--line-faint); }
+.flag-item { display: flex; gap: var(--s-2); padding: var(--s-3); border-bottom: 1px solid var(--line-faint); }
 .flag-item:last-child { border-bottom: 0; }
-.flag-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; flex: none; }
-.flag-dot.error { background: var(--neg); }
-.flag-dot.warning { background: var(--warn); }
-.flag-dot.info { background: var(--accent); }
+/* RULE 21. These three were one 6px circle in three colours, so severity was
+   carried by hue and nothing else: it did not survive a greyscale print of the
+   IC pack, and it did not reach a red-green reader at all. Each severity now
+   has its own SHAPE as well — solid disc, diamond, hollow ring — which is
+   legible at 7px and in one ink. */
+.flag-dot { width: 7px; height: 7px; margin-top: 5px; flex: none; }
+.flag-dot.error   { background: var(--neg);  border-radius: 50%; }
+.flag-dot.warning { background: var(--warn); border-radius: 1px; transform: rotate(45deg); }
+.flag-dot.info    { background: none; border: 1.5px solid var(--accent); border-radius: 50%; }
 .flag-t { font-size: 11.5px; font-weight: 500; }
 .flag-d { font-size: 11px; color: var(--text-3); margin-top: 2px; }
 
 /* ── misc ─────────────────────────────────────────────────────────────── */
 
-.bar-track { height: 5px; background: var(--sunken); border-radius: 3px; overflow: hidden; }
+.bar-track { height: 5px; background: var(--sunken); border-radius: var(--r-xs); overflow: hidden; }
 .bar-fill  { height: 100%; background: var(--accent); }
 
-.empty { padding: 56px 20px; text-align: center; color: var(--text-4); font-size: 12.5px; }
+.empty { padding: var(--s-12) var(--s-4); text-align: center; color: var(--text-4); font-size: 12.5px; }
 
 .notice {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 18px; font-size: 12px;
+  padding: var(--s-2) var(--s-4); font-size: 12px;
   background: var(--warn-wash); border-bottom: 1px solid rgba(217,164,65,.3); color: var(--warn);
 }
 
 .prov {
   font-size: 10px; color: var(--text-4);
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; gap: var(--s-1);
 }
 .prov::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
 
@@ -312,13 +383,13 @@ select.inp { cursor: pointer; }
    across a row invites reading a hurdle against the wrong promote. */
 .tier-stack { display: flex; flex-wrap: wrap; gap: 8px; }
 .tier-card {
-  display: flex; flex-direction: column; gap: 7px;
-  min-width: 140px; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: var(--s-2);
+  min-width: 140px; padding: var(--s-2) var(--s-3);
   background: var(--sunken);
   border: 1px solid var(--line); border-radius: var(--r-sm);
 }
 .tier-card.term { border-color: var(--accent-deep); }
-.tier-card .tier-hd { display: flex; align-items: center; gap: 6px; }
+.tier-card .tier-hd { display: flex; align-items: center; gap: var(--s-1); }
 .tier-card .tier-n {
   font-size: 10px; font-weight: 600; letter-spacing: 0.09em;
   text-transform: uppercase; color: var(--text-4);
@@ -340,7 +411,7 @@ select.inp { cursor: pointer; }
    screen of zeros reads as broken. The callout is how a deliberate empty state
    says which one it is. */
 .callout {
-  display: flex; gap: 9px; padding: 10px 12px;
+  display: flex; gap: var(--s-2); padding: var(--s-3);
   font-size: 11.5px; color: var(--text-2);
   background: var(--sunken);
   border: 1px solid var(--line); border-left-width: 2px; border-radius: var(--r-sm);
@@ -358,7 +429,7 @@ select.inp { cursor: pointer; }
 /* A reconciliation line under a table, so a reader does not have to add the
    columns by hand to find out whether they sum. */
 .foot {
-  padding: 9px 14px;
+  padding: var(--s-2) var(--s-3);
   border-top: 1px solid var(--line-faint);
   font-size: 10.5px; color: var(--text-4);
 }
@@ -368,16 +439,16 @@ select.inp { cursor: pointer; }
    proof: a reader is looking at what will be circulated, and what circulates
    is printed or a PDF. Inverting the palette here is deliberate. */
 
-.desk { background: #0b0d16; padding: 22px; overflow: auto; flex: 1; min-height: 0; }
+.desk { background: #0b0d16; padding: var(--s-6); overflow: auto; flex: 1; min-height: 0; }
 
 .sheet {
   width: 816px;               /* US Letter at 96dpi */
   min-height: 1056px;
-  margin: 0 auto 22px;
-  padding: 56px 64px;
+  margin: 0 auto var(--s-6);
+  padding: var(--s-12) 64px;
   background: #ffffff;
   color: #16161a;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
   font-family: var(--sans);
   font-size: 11px;
   line-height: 1.5;
@@ -409,7 +480,7 @@ select.inp { cursor: pointer; }
 }
 .sheet h3 {
   font-size: 9px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
-  color: #5c5c66; margin: 18px 0 6px;
+  color: #5c5c66; margin: 16px 0 4px;
 }
 .sheet h3:first-of-type { margin-top: 0; }
 
@@ -417,21 +488,21 @@ select.inp { cursor: pointer; }
 .sheet th {
   text-align: left; font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em;
   text-transform: uppercase; color: #5c5c66;
-  padding: 4px 6px; border-bottom: 1px solid #16161a;
+  padding: 4px 8px; border-bottom: 1px solid #16161a;
 }
-.sheet td { padding: 3.5px 6px; border-bottom: 1px solid #e7e7ec; }
+.sheet td { padding: 4px 8px; border-bottom: 1px solid #e7e7ec; }
 .sheet td.r, .sheet th.r { text-align: right; }
 .sheet tr.total td { border-top: 1px solid #16161a; border-bottom: 0; font-weight: 600; }
 
-.sheet .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 16px; margin-bottom: 4px; }
+.sheet .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 16px; margin-bottom: 4px; }
 .sheet .facts .k { font-size: 8.5px; letter-spacing: 0.07em; text-transform: uppercase; color: #5c5c66; }
 .sheet .facts .v { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-.sheet .headline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid #e7e7ec; border-bottom: 1px solid #e7e7ec; }
+.sheet .headline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 12px 0; border-top: 1px solid #e7e7ec; border-bottom: 1px solid #e7e7ec; }
 .sheet .headline .k { font-size: 8.5px; letter-spacing: 0.07em; text-transform: uppercase; color: #5c5c66; }
 .sheet .headline .v { font-size: 20px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
-.sheet .verdict { border: 1px solid #16161a; padding: 11px 13px; margin: 14px 0; }
+.sheet .verdict { border: 1px solid #16161a; padding: 12px; margin: 16px 0; }
 .sheet .verdict .vt { font-size: 12px; font-weight: 600; }
 .sheet .verdict .vs { font-size: 10px; color: #45454e; margin-top: 3px; }
 .sheet .verdict.fail { border-color: #8a2f2f; }
@@ -449,15 +520,15 @@ select.inp { cursor: pointer; }
 .sheet .note { font-size: 9.5px; color: #45454e; margin-top: 14px; padding-top: 8px; border-top: 1px solid #e7e7ec; }
 .sheet .note .nt { font-weight: 600; color: #16161a; display: block; margin-bottom: 2px; }
 
-.sheet .memo-flag { display: flex; gap: 7px; padding: 5px 0; border-bottom: 1px solid #e7e7ec; font-size: 9.5px; }
-.sheet .memo-flag .d { width: 5px; height: 5px; border-radius: 50%; margin-top: 5px; flex: none; }
-.sheet .memo-flag .d.error { background: #8a2f2f; }
-.sheet .memo-flag .d.warning { background: #9a6a12; }
-.sheet .memo-flag .d.info { background: #45454e; }
+.sheet .memo-flag { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid #e7e7ec; font-size: 9.5px; }
+.sheet .memo-flag .d { width: 6px; height: 6px; margin-top: 4px; flex: none; }
+.sheet .memo-flag .d.error   { background: #8a2f2f; border-radius: 50%; }
+.sheet .memo-flag .d.warning { background: #9a6a12; border-radius: 1px; transform: rotate(45deg); }
+.sheet .memo-flag .d.info    { background: none; border: 1.25px solid #45454e; border-radius: 50%; }
 .sheet .memo-flag .ft { font-weight: 600; }
 .sheet .memo-flag .fd { color: #5c5c66; }
 
-.sheet ol.disc { margin: 6px 0 0; padding-left: 16px; font-size: 9.5px; color: #45454e; }
+.sheet ol.disc { margin: 4px 0 0; padding-left: 16px; font-size: 9.5px; color: #45454e; }
 .sheet ol.disc li { margin-bottom: 5px; }
 
 .sheet .doc-ft {
@@ -465,7 +536,7 @@ select.inp { cursor: pointer; }
   display: flex; font-size: 8.5px; color: #8a8a94; letter-spacing: 0.03em;
 }
 
-.thumbs { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg-raised); overflow-x: auto; flex: none; }
+.thumbs { display: flex; gap: var(--s-2); padding: var(--s-3); border-top: 1px solid var(--line); background: var(--bg-raised); overflow-x: auto; flex: none; }
 .thumb {
   width: 44px; height: 57px; flex: none; cursor: pointer;
   background: #fff; border: 1px solid var(--line); border-radius: 2px;
@@ -480,6 +551,233 @@ select.inp { cursor: pointer; }
   background: repeating-linear-gradient(#d8d8de 0 1px, transparent 1px 4px);
 }
 .thumb.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── small utilities the markup already asked for ─────────────────────────
+   `.row`, `.gap` and `.note` were used in the screens and defined nowhere, so
+   a <div class="row gap"> laid out as a plain block and a <p class="note">
+   rendered at the inherited 13px — which made a placeholder the LARGEST text
+   in its card and therefore its focal point (rules 13, 14, 15). */
+.row  { display: flex; align-items: center; flex-wrap: wrap; }
+.row.gap { gap: var(--s-2); }
+.note { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--text-3); }
+/* The same omission one tone over: <p class="warn"> is used on three screens
+   and only `.chip.warn` / `.callout.warn` existed, so those paragraphs took
+   the UA's <p> margins at the inherited 13px. Scoped to the element so it
+   cannot reach the chip and callout variants. */
+p.warn { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--warn); }
+/* A bare `.sub` existed only inside .topbar and table.grid; the document
+   review screen uses it at the top level and in panel headers. */
+.panel-hd .sub, .dr > .sub, .dr-apply .sub { font-size: 11px; color: var(--text-3); }
+
+/* ── document review ──────────────────────────────────────────────────────
+   Every class below was referenced by DocumentReview.jsx and LiveDocumentReview.jsx
+   and defined in NO stylesheet — that screen has exactly one import, this file,
+   and none of its hooks were in it. It therefore rendered at browser defaults:
+   a 24px serif-weight <h2>, a <blockquote> indented 40px, an unstyled <ul>,
+   and — the one that matters — a `.dr-actions` row of Confirm / Reject / Edit
+   buttons with NO gap between them, so three independent decisions sat flush
+   against each other (rules 6, 9). */
+.dr { display: flex; flex-direction: column; gap: var(--s-3); }
+.dr > h2 { margin: 0; font-size: 14px; font-weight: 550; letter-spacing: -0.01em; }
+.dr > .sub { margin-top: calc(var(--s-3) * -1 + 2px); }
+
+.dr-field .panel-hd { gap: var(--s-2); }
+.dr-field .panel-hd b { font-size: 12px; font-weight: 600; }
+.dr-field .panel-hd .chip:last-of-type { margin-left: auto; }
+.dr-field .panel-bd { display: flex; flex-direction: column; gap: var(--s-2); font-size: 12px; }
+
+/* The quoted span, in the document's own words. A quotation is set in from
+   the rule that marks it, not from the browser's default 40px. */
+.dr-cite {
+  margin: 0; padding: var(--s-2) var(--s-3);
+  background: var(--sunken);
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
+  font-size: 11.5px; line-height: 1.6; color: var(--text-3);
+}
+.dr-cite mark {
+  /* The UA default is black on #ff0 — a colour this product uses nowhere, on a
+     dark ground it is a flare, and it is the only decoration on the screen
+     carrying meaning (rule 25). Toned to the accent wash instead, and kept
+     readable rather than merely tinted. */
+  background: var(--accent-wash); color: var(--text);
+  padding: 0 2px; border-radius: 2px;
+}
+.dr-page {
+  display: inline-block; margin-right: var(--s-1);
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text-4);
+}
+.dr-ungrounded { border-radius: var(--r-xs); border-bottom: 0; align-items: flex-start; }
+
+.dr-conflict { display: flex; flex-direction: column; gap: var(--s-2); }
+.dr-conflict .notice { border-radius: var(--r-xs); border-bottom: 0; }
+.dr-conflict ul { margin: 0; padding-left: var(--s-4); font-size: 11.5px; color: var(--text-3); }
+.dr-conflict li + li { margin-top: var(--s-1); }
+.dr-conflict b { color: var(--text); font-weight: 600; }
+
+/* Three separate decisions. They do not touch. */
+.dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-1); }
+.dr-edit { display: inline-flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.dr-edit .inp { width: 160px; }
+.dr-error { font-size: 11px; color: var(--neg); }
+
+/* The IC memo is a three-part shell — outline, document, page strip — and all
+   three were inline styles, so on a phone the 188px outline took half the
+   width and squeezed the 816px sheet into 130px. Stacked below 620px. */
+.memo-shell { display: flex; height: 100%; min-height: 0; }
+.memo-body { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.memo-outline {
+  width: 188px; flex: none; overflow: auto;
+  padding: var(--s-3); border-right: 1px solid var(--line);
+}
+/* These are navigation items, not toolbar buttons: a section title is allowed
+   to take two lines rather than be cut off by the nowrap every other .btn
+   wants. */
+.memo-outline .btn { white-space: normal; }
+.memo-bar { padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
+
+.dr-apply {
+  display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap;
+  padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--bg-raised);
+}
+
+.live-review { display: flex; flex-direction: column; gap: var(--s-3); }
+.live-review-bar { gap: var(--s-2); }
+.live-review .notice { border-radius: var(--r-xs); border-bottom: 0; }
+
+/* The documents list on the deal: hairline-separated rows, not a run-on. */
+.deal-docs-list { display: flex; flex-direction: column; }
+.deal-doc { align-items: center; border-top: 1px solid var(--line-faint); }
+.deal-doc:first-child { border-top: 0; }
+.deal-docs-error { color: var(--neg); }
+
+/* ── layout primitives ────────────────────────────────────────────────────
+   These replace the inline `style={{display:'grid', gridTemplateColumns: …}}`
+   each screen used to carry. The reason is not tidiness: an inline style wins
+   every specificity contest a media query can mount, so while the columns
+   lived in the JSX there was no width at which the app could reflow — and it
+   did not. The column COUNT still comes from the screen, as a custom property,
+   because that is a fact about the content; the breakpoints are here, because
+   that is a fact about the viewport. */
+
+/* A page: stacked regions, a consistent gutter, scrolls as one. */
+.rows { display: flex; flex-direction: column; gap: var(--s-3); height: 100%; min-height: 0; }
+
+/* A toolbar. It WRAPS — the whole reason these rows kept clipping on a phone
+   is that each screen wrote its own `display:flex` with no wrap and no class
+   to hang a breakpoint on. */
+.bar { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.bar.tight { gap: var(--s-2); }
+
+/* Two unequal columns. The ratio is the screen's business (--split); the
+   collapse is not. */
+.split { display: grid; grid-template-columns: var(--split, 1fr 1fr); gap: var(--s-3); }
+/* …filling the remaining height, for a pane whose child measures itself
+   against its parent (the market map). */
+.split.fill { flex: 1; min-height: 0; }
+/* …top-aligned, for a pair whose two cards hold different amounts. RULE 12
+   and RULE 8: stretched to equal height, the shorter card ends its content a
+   third of the way down and the rest is a void nobody asked for. */
+.split.top { align-items: start; }
+/* …occupying the full height of its own parent, for a screen that is one
+   split and nothing else. Reverted to auto below the collapse, where the two
+   panes are stacked and the viewport scrolls instead. */
+.split.full { height: 100%; min-height: 0; }
+
+/* n equal columns. */
+.cols { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: var(--s-3); }
+.cols.tight { gap: var(--s-1) var(--s-6); }
+
+/* RULE 8, and a phone bug behind it. A table panel set to `flex: 1` stretches
+   to the bottom of the viewport whatever it holds: eight deals left ~300px of
+   empty card on a desktop. On a phone the same declaration did the opposite —
+   the footnotes below it took the space first and the panel was squeezed to
+   nothing, so the pipeline rendered a header row and NO DEALS AT ALL. Sized to
+   its content, capped at the space available, it does neither. */
+.table-card { flex: 0 1 auto; min-height: 240px; overflow: auto; }
+/* A table with more columns than a narrow viewport can hold scrolls sideways
+   inside its panel rather than crushing every column: at 810px the pipeline's
+   deal names were wrapping to three lines and taking the row height from 33px
+   to 100 (RULE 9). */
+table.grid.wide { min-width: 940px; }
+/* …and the first column is given a floor, because it is the only one holding
+   two lines of prose. Left to the auto layout it was allotted ~190px of the
+   940, which wrapped "Houston Express Tunnel" onto three lines and took the
+   row from 33px to 100 — the table stopped being scannable at exactly the
+   width where scanning is all you can do (rule 9). */
+table.grid.wide th:first-child,
+table.grid.wide td:first-child { min-width: 230px; }
+/* No cell in a wide table wraps. The table scrolls sideways instead, which is
+   what a dense financial grid does: a row whose height depends on whether the
+   market is called "Plano" or "Corpus Christi" cannot be scanned down a
+   column, and at 810px every one of them was different. Row height is now the
+   same 48px — one line of name over one line of detail — at every width. */
+table.grid.wide td, table.grid.wide td .sub { white-space: nowrap; }
+
+/* ── responsive ───────────────────────────────────────────────────────────
+   There were no width rules in this file at all before — only @media print —
+   so every one of these is a layout the product had never rendered. */
+
+/* Laptop and small desktop: the eight-tile metric strip stops fitting first. */
+@media (max-width: 1280px) {
+  .strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Tablet landscape and narrow windows: side-by-side panes stop earning their
+   split. */
+@media (max-width: 1024px) {
+  .split  { grid-template-columns: 1fr; }
+  .split.fill { flex: 0 1 auto; }
+  .split.full { height: auto; min-height: 0; }
+  /* Stacked, a pane that measures its child against its own height (the market
+     map) has no height to give, so it is told one. */
+  .split.fill > .panel { min-height: 320px; }
+  .cols   { grid-template-columns: repeat(min(var(--cols, 3), 3), minmax(0, 1fr)); }
+  .cols.tight { gap: var(--s-1) var(--s-4); }
+}
+
+/* Tablet portrait. */
+@media (max-width: 860px) {
+  .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cols  { grid-template-columns: repeat(min(var(--cols, 2), 2), minmax(0, 1fr)); }
+  .topbar { flex-wrap: wrap; padding: var(--s-2) var(--s-3); row-gap: var(--s-2); }
+  /* The last line of defence for a table or a grid wider than the screen:
+     scroll it rather than cut it off. A figure half-visible at the edge of a
+     panel is worse than one the reader has to swipe to. */
+  .panel-bd { overflow-x: auto; }
+  .topbar h1 { flex: none; }
+  .content { padding: var(--s-3); }
+}
+
+/* Phone. The rail stays — it is the navigation, and 56px of it is cheaper than
+   a menu button that hides where you are. */
+@media (max-width: 620px) {
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols  { grid-template-columns: 1fr; }
+  .rail  { width: 48px; }
+  .rail-btn { width: 32px; }
+  .topbar { gap: var(--s-2); }
+  /* The deal context line repeats what the deal selector beside it already
+     says, and on a 390px line it pushed the title into the controls. */
+  .topbar .sub { display: none; }
+  .panel-bd { padding: var(--s-3); }
+  .sheet { width: 100%; min-width: 0; padding: var(--s-6) var(--s-4); }
+  .memo-shell { flex-direction: column; height: auto; }
+  /* The memo page is a US Letter document, and its four-up fact grids assume
+     a 688px text column. At 318px each cell is 71px wide and every currency
+     figure overflows the page edge — on the one screen whose whole job is to
+     show what will be printed. */
+  .sheet .facts, .sheet .headline, .sheet .verdict .tests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheet table { table-layout: fixed; }
+  .sheet td, .sheet th { overflow-wrap: anywhere; }
+  .memo-outline {
+    width: auto; max-height: 180px;
+    border-right: 0; border-bottom: 1px solid var(--line);
+  }
+  .desk  { padding: var(--s-3); }
+}
 
 @media print {
   .rail, .topbar, .thumbs, .notice, .memo-outline, .no-print { display: none !important; }
@@ -503,54 +801,63 @@ select.inp { cursor: pointer; }
   align-items: center;
   justify-content: center;
   background: var(--bg);
-  padding: 24px;
+  padding: var(--s-6);
 }
 
+/* RULE 25, and the reason it is worded the way it is. Every declaration in
+   this block used to name a token that does not exist in :root — --panel,
+   --fg, --fg-dim, --panel-2 — so the card had no background, the headline and
+   the input took whatever colour they inherited, and the one screen an
+   unauthenticated visitor sees was the one screen not drawn from the design
+   system. An undefined custom property does not fail loudly; it falls back to
+   `unset` and the page merely looks a bit off, which is why this survived.
+   Checked with: grep -o -- '--[a-z-]*:' on :root against every var() in the
+   file; these four were the whole list. */
 .signin-card {
   width: 100%;
   max-width: 380px;
-  background: var(--panel);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 32px;
+  border-radius: var(--r-lg);
+  padding: var(--s-8);
 }
 
 .signin-mark {
   width: 30px; height: 30px;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 7px;
-  background: var(--accent);
-  color: #fff;
+  border-radius: var(--r-sm);
+  background: var(--accent-deep);
+  color: var(--accent-bright);
   font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
-  margin-bottom: 20px;
+  margin-bottom: var(--s-4);
 }
 
-.signin-card h1 { font-size: 19px; font-weight: 600; margin: 0 0 6px; color: var(--fg); }
-.signin-sub { font-size: 12.5px; color: var(--fg-dim); margin: 0 0 24px; }
+.signin-card h1 { font-size: 19px; font-weight: 600; margin: 0 0 var(--s-1); color: var(--text); }
+.signin-sub { font-size: 12.5px; color: var(--text-3); margin: 0 0 var(--s-6); }
 
 .signin-input {
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
-  background: var(--bg);
+  height: 36px;
+  padding: 0 var(--s-3);
+  background: var(--sunken);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--fg);
+  border-radius: var(--r-sm);
+  color: var(--text);
   font-size: 13px;
   font-family: inherit;
 }
-.signin-input:focus { outline: none; border-color: var(--accent); }
+.signin-input:focus { outline: none; border-color: var(--accent-bright); box-shadow: var(--ring); }
 .signin-input:disabled { opacity: 0.5; }
 
-.signin-hint { font-size: 11px; color: var(--fg-dim); margin: 6px 0 18px; }
+.signin-hint { font-size: 11px; color: var(--text-3); margin: var(--s-2) 0 var(--s-4); }
 
 .signin-button {
   width: 100%;
   height: 36px;
-  background: var(--accent);
-  border: none;
-  border-radius: 6px;
-  color: #fff;
+  background: var(--accent-deep);
+  border: 1px solid var(--accent-dim);
+  border-radius: var(--r-sm);
+  color: var(--accent-bright);
   font-size: 13px;
   font-weight: 500;
   font-family: inherit;
@@ -567,17 +874,18 @@ select.inp { cursor: pointer; }
  */
 .signin-alt {
   width: 100%;
-  height: 34px;
-  margin-top: 8px;
+  height: 36px;
+  margin-top: var(--s-2);
   background: transparent;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--fg);
+  border-radius: var(--r-sm);
+  color: var(--text);
   font-size: 12.5px;
   font-family: inherit;
   cursor: pointer;
 }
-.signin-alt:hover:not(:disabled) { border-color: var(--accent); }
+.signin-alt:hover:not(:disabled) { border-color: var(--accent-dim); }
+.signin-button:focus-visible, .signin-alt:focus-visible { outline: none; box-shadow: var(--ring); }
 .signin-alt:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /*
@@ -587,31 +895,31 @@ select.inp { cursor: pointer; }
  * this way without leaking what the server withholds.
  */
 .signin-note {
-  background: var(--panel-2, rgba(127, 127, 127, 0.08));
+  background: var(--sunken);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  padding: var(--s-3);
   font-size: 12px;
-  color: var(--fg-dim);
-  margin-top: 14px;
+  color: var(--text-3);
+  margin-top: var(--s-3);
 }
 
 /* An alert, not a decoration: it carries the reason a sign-in was refused. */
 .signin-error {
-  background: rgba(220, 38, 38, 0.09);
-  border: 1px solid rgba(220, 38, 38, 0.35);
-  border-radius: 6px;
-  padding: 10px 12px;
+  background: var(--neg-wash);
+  border: 1px solid rgba(224, 115, 111, 0.35);
+  border-radius: var(--r-sm);
+  padding: var(--s-3);
   font-size: 12px;
   color: var(--neg);
-  margin-bottom: 18px;
+  margin-bottom: var(--s-4);
 }
 
 .signin-foot {
   font-size: 11px;
-  color: var(--fg-dim);
-  margin: 22px 0 0;
-  padding-top: 16px;
+  color: var(--text-3);
+  margin: var(--s-6) 0 0;
+  padding-top: var(--s-4);
   border-top: 1px solid var(--line);
 }
 

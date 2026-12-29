@@ -58,8 +58,8 @@ export default function CashFlow({ deal }) {
   let cumulative = 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+    <div className="rows">
+      <div className="bar">
         <span className="lbl">Cash flow · {mode} · $000s</span>
         <span className="spacer" />
         <span className="chip">Construction {Number.isFinite(C) ? `${C}mo` : NA}</span>
@@ -73,7 +73,7 @@ export default function CashFlow({ deal }) {
         />
       </div>
 
-      <div className="panel" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+      <div className="panel table-card">
         <table className="grid" style={{ minWidth: 'max-content' }}>
           <thead>
             <tr>

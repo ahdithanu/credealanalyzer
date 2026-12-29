@@ -280,10 +280,7 @@ function StructureBand({
         )}
       </div>
 
-      <div
-        className="panel-bd"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0,1fr))', gap: '14px' }}
-      >
+      <div className="panel-bd cols" style={{ '--cols': 6 }}>
         <div className="field">
           <label>Preferred return <span className="dim2">(%)</span></label>
           <input
@@ -501,7 +498,7 @@ function Outcome({ result, model }) {
     <>
       <MetricStrip items={metrics} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.45fr 1fr', gap: '12px', flex: 1, minHeight: 0 }}>
+      <div className="split fill" style={{ '--split': '1.45fr 1fr' }}>
         <Panel
           title="Distribution tiers"
           right={<span className="dim" style={{ fontSize: '11px' }}>{brief(totals.distributions)} distributed · {result.periods.length} monthly periods</span>}

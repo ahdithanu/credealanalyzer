@@ -145,13 +145,13 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
     setSort((cur) => (cur.key === key ? { key, dir: -cur.dir } : { key, dir: -1 }));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '100%' }}>
+    <div className="rows">
       {/* Portfolio line — small type, no oversized KPI tiles. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '28px', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
         <Stat k="Equity deployed" v={money(totalEquity)} note={equityCoverage} />
         <Stat k="Weighted IRR" v={pct(weightedIRR)} note={irrCoverage} />
         <Stat k="Deals" v={String(sorted.length)} />
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
           <span className="lbl">By stage</span>
           {byStage.map(({ s, n }) => (
             <span key={s} style={{ fontSize: '11.5px', color: 'var(--text-3)' }}>
@@ -161,12 +161,11 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         {SAVED_VIEWS.map((v) => (
           <button
             key={v.key}
-            className={`btn ghost ${v.key === view ? 'on' : ''}`}
-            style={{ height: '25px', fontSize: '11.5px' }}
+            className={`btn ghost sm ${v.key === view ? 'on' : ''}`}
             onClick={() => setView(v.key)}
           >
             {v.label}
@@ -174,16 +173,16 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
         ))}
         <span className="spacer" />
         <input
-          className="inp"
-          style={{ width: '190px', height: '25px' }}
+          className="inp sm"
+          style={{ width: '190px' }}
           placeholder="Filter deals…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
 
-      <div className="panel" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-        <table className="grid">
+      <div className="panel table-card">
+        <table className="grid wide">
           <thead>
             <tr>
               {COLUMNS.map((c) => (
@@ -269,11 +268,11 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
         <div className="dim2" style={{ fontSize: '10.5px' }}>{BUY_BOX_FOOTNOTE}</div>
       )}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '11px', color: 'var(--text-4)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '11px', color: 'var(--text-4)', flexWrap: 'wrap' }}>
         <span>{sorted.length} of {deals.length} deals</span>
         <span className="prov">Market weights: default prior — not yet fitted to realised outcomes</span>
         <span className="spacer" />
-        <button className="btn ghost" style={{ height: '25px', fontSize: '11.5px' }} onClick={onExport}>
+        <button className="btn ghost sm" onClick={onExport}>
           Export ledger
         </button>
         {/*
@@ -283,7 +282,7 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
           control cannot destroy somebody's open underwriting.
         */}
         {onImportDeal && (
-          <label className="btn ghost" style={{ height: '25px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center' }}>
+          <label className="btn ghost sm">
             Import deal
             <input
               type="file"

@@ -410,7 +410,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
             onChange={onPosture}
           />
         </div>
-        <div className="panel-bd" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: '14px' }}>
+        <div className="panel-bd cols" style={{ '--cols': 5 }}>
           {group === 'all' ? <AssumptionLedger deal={deal} onSet={set} /> : FIELDS[group].map((spec) => (
             <Field
               key={spec.f}
@@ -445,7 +445,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
         <div className="dim2" style={{ fontSize: '10.5px', marginTop: '-6px' }}>{IRR_FOOTNOTE}</div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: posture === 'grid' ? '1fr' : '1.55fr 1fr', gap: '12px', flex: 1, minHeight: 0 }}>
+      <div className="split fill" style={{ '--split': posture === 'grid' ? '1fr' : '1.55fr 1fr' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
           <Panel
             title="Sources & uses"
@@ -758,7 +758,7 @@ const URGENCY_TONE = {
  */
 function SellerPosition({ debt, lift, units }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+    <div className="split top">
       <Panel title="Seller position">
         <div className="row gap" style={{ alignItems: 'baseline' }}>
           <span className={`chip ${URGENCY_TONE[debt.urgency] === 'dim2' ? '' : URGENCY_TONE[debt.urgency]}`}>
