@@ -364,8 +364,14 @@ MUTATIONS = [
      "      {(screen.hardFailures ?? []).length > 0 && (",
      "[box explains] a deal that is simply Outside is told it is also outside"),
     # the inputs that had no boxes
-    ("src/screens/DealModel.jsx", "    const checked = deal[spec.f] ?? spec.default ?? false;",
-     "    const checked = deal[spec.f] || spec.default || false;",
+    # Re-pointed at the current line. The guard did not go anywhere — the value
+    # is read through `stored` now rather than `deal[spec.f]` — but the anchor
+    # was never updated, so this mutation had stopped applying and the harness
+    # was exiting non-zero on it. That is the harness working as designed ("the
+    # code moved; update it here rather than letting a check silently stop
+    # checking"), and this is the update.
+    ("src/screens/DealModel.jsx", "    const checked = stored ?? spec.default ?? false;",
+     "    const checked = stored || spec.default || false;",
      "[deal inputs] an explicit false is discarded on every render"),
     ("src/screens/DealModel.jsx", "    { f: 'name', label: 'Deal name', type: 'text' },", "",
      "[deal inputs] the deal name has no box again, so every prospect reads as Untitled"),
