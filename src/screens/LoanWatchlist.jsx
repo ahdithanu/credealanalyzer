@@ -338,7 +338,13 @@ export default function LoanWatchlist({
       </Panel>
 
       <Panel title={`${visible.length} of ${rows.length} loans`} flush>
-        <table className="grid">
+        {/* Nine columns of addresses, lenders and dates. Below about 780px
+            they did not fit and there was nothing to scroll: the table was
+            762px wide inside a 316px panel on a phone, so Lender onwards was
+            simply unreachable. It scrolls sideways in its own box now, the
+            way the pipeline does. */}
+        <div className="table-scroll">
+        <table className="grid wide">
           <thead>
             <tr>
               <th>Property</th>
@@ -432,6 +438,7 @@ export default function LoanWatchlist({
             )}
           </tbody>
         </table>
+        </div>
       </Panel>
 
       {form && (

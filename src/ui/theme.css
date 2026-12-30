@@ -212,17 +212,19 @@ body {
 .chip.warn { border-color: rgba(217,164,65,.35);  color: var(--warn); background: var(--warn-wash); }
 
 .btn {
-  height: var(--h-control); padding: 0 var(--s-3);
+  min-height: var(--h-control); padding: var(--s-1) var(--s-3);
   display: inline-flex; align-items: center; gap: var(--s-1);
   background: var(--surface-2); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--r-sm);
-  font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 12px; cursor: pointer;
+  max-width: 100%; text-align: left;
 }
 /* The compact tier. Previously every caller wrote its own inline height —
    22px here, 24px there, 25px and 26px elsewhere — so no two toolbars in the
    product lined up (rule 9) and no two small buttons were the same size
    (rule 10). One class now, and the callers pass no height at all. */
-.btn.sm, .inp.sm { height: var(--h-compact); font-size: 11.5px; }
+.btn.sm { min-height: var(--h-compact); font-size: 11.5px; }
+.inp.sm { height: var(--h-compact); font-size: 11.5px; }
 .btn.sm { padding: 0 var(--s-2); }
 .btn:hover { border-color: var(--line-strong); background: #292c3b; }
 .btn.primary { background: var(--accent-deep); border-color: var(--accent-dim); color: var(--accent-bright); }
@@ -631,10 +633,6 @@ p.warn { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--warn); }
   width: 188px; flex: none; overflow: auto;
   padding: var(--s-3); border-right: 1px solid var(--line);
 }
-/* These are navigation items, not toolbar buttons: a section title is allowed
-   to take two lines rather than be cut off by the nowrap every other .btn
-   wants. */
-.memo-outline .btn { white-space: normal; }
 .memo-bar { padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--line); }
 
 .dr-apply {
@@ -702,6 +700,11 @@ p.warn { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--warn); }
    deal names were wrapping to three lines and taking the row height from 33px
    to 100 (RULE 9). */
 table.grid.wide { min-width: 940px; }
+/* …and the box that scrolls it, for a panel that grows with its content
+   rather than filling a flex row. `.table-card` is for the other case: a card
+   given a height, which scrolls in both directions. Here only the width needs
+   to move, and the panel must still be free to grow downwards. */
+.table-scroll { overflow-x: auto; }
 /* …and the first column is given a floor, because it is the only one holding
    two lines of prose. Left to the auto layout it was allotted ~190px of the
    940, which wrapped "Houston Express Tunnel" onto three lines and took the
