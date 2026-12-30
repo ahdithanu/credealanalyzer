@@ -1,15 +1,18 @@
 /**
  * Reading a file the user picked, and handing one back.
  *
- * Both halves are the kind of code that gets written inline in a component and
- * then cannot be tested: a download behind a `catch {}` that swallows every
- * failure, and a read with no error path at all — a file that cannot be read
- * produces no result, no message and no sign that anything happened, which from
- * the user's side is indistinguishable from an empty file.
+ * Both halves started inline in the watchlist screen, where neither could be
+ * tested: the download sat behind a `catch {}` that swallowed every failure,
+ * and the read had no error path at all — a file that could not be read
+ * produced no rows, no message and no sign that anything had happened, which
+ * from the user's side is indistinguishable from an empty file.
  *
- * So both report what they did, and a test can drive them. Neither touches the
- * network: `readTextFile` reads a File the user chose, and `downloadText` hands
- * bytes to the browser. There is no fetch here and must never be one.
+ * Extracted so both report what they did, and so a test can drive them. Three
+ * screens now share them: the watchlist's CSV import and export, the deal
+ * import in App.jsx, and the deal export in DealModel.jsx. Neither function
+ * touches the network: `readTextFile` reads a File the user chose, and
+ * `downloadText` hands bytes to the browser. There is no fetch here and must
+ * never be one.
  *
  * `exportCsv.js` still has its own inline download for the portfolio CSV. That
  * is deliberate for now: changing it would touch the deals export path, and it
