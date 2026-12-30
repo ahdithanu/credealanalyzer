@@ -40,7 +40,10 @@
  * Point it at a running stack (docker compose up) with --base.
  */
 
-const config = require('../config');
+// The cookie NAME only. Importing ../config here would make the standalone
+// load client require the server's signing secrets and provider settings
+// before it could contact its target.
+const { SESSION_COOKIE_NAME } = require('../auth/cookieName');
 
 const DEFAULTS = {
   base: process.env.LOADTEST_BASE || 'http://127.0.0.1:8080',
@@ -150,7 +153,7 @@ async function signIn(base) {
     redirect: 'manual', headers: { cookie: cookie() },
   });
   capture(done);
-  if (!jar.has(config.session.cookieName)) throw new Error('sign-in produced no session cookie');
+  if (!jar.has(SESSION_COOKIE_NAME)) throw new Error('sign-in produced no session cookie');
 
   const me = await fetch(`${base}/auth/me`, { headers: { cookie: cookie() } });
   if (!me.ok) throw new Error(`/auth/me returned ${me.status} after sign-in`);

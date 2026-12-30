@@ -42,7 +42,23 @@ const MAX_PENDING_LOGINS = 8;
 
 function setBrowserState(req, res, state) {
   // One cookie per attempt lets separate tabs return in either order, even
-  // when their starts race. Bound the cookie jar so it cannot crowd out sessions.
+  // when their starts race.
+  //
+  // THE BOUND IS BEST EFFORT, PER REQUEST, and saying so is the honest thing:
+  // this prunes only what the browser sent on THIS request. Two starts in
+  // flight at once both read the same cookie header, both prune the same
+  // oldest attempt and each adds a different new one, so the jar can finish
+  // one over the limit per overlapping start. It cannot be made exact here.
+  // Before a login completes the server has no handle on the browser at all —
+  // that is the whole premise of this file — so there is nowhere to keep a
+  // count that two concurrent requests could share, and inventing one would
+  // mean giving an unauthenticated caller server-side state to fill.
+  //
+  // What actually bounds the jar is time: every attempt cookie carries
+  // Max-Age = config.sso.stateTtlMs, so an excess from racing starts drains on
+  // its own within one state lifetime. MAX_PENDING_LOGINS keeps the steady
+  // state small; the TTL is the guarantee. Regression test:
+  // "overlapping starts may exceed the pending bound, and the excess expires".
   const names = (req.headers.cookie || '').split(';').map((c) => c.split('=')[0].trim());
   const pending = [...new Set(names.filter((name) => name.startsWith(stateCookiePrefix())
     && validState(name.slice(stateCookiePrefix().length))))];

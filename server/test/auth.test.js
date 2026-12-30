@@ -151,6 +151,52 @@ test('SSO bounds outstanding browser cookies while preserving the newest attempt
   assert.match(set[1], /^cre_sso_state_[A-Za-z0-9_-]{43}=[A-Za-z0-9_-]{43};/);
 });
 
+test('overlapping starts may exceed the pending bound, and the excess expires', async () => {
+  /**
+   * The bound is best effort, and this test is what makes that claim honest
+   * rather than a hope. Greptile raised it on the pull request: setBrowserState
+   * prunes only what the browser sent on THIS request, so two starts in flight
+   * at once both read the same header, both prune the same nothing, and each
+   * adds a cookie the other did not see.
+   *
+   * Asserting the jar STAYS at eight would be the comfortable test to write and
+   * it would be false. So this asserts the overrun — if someone later makes the
+   * bound exact, this test fails and says to delete it — and then asserts the
+   * thing that actually keeps the jar finite: every attempt cookie carries the
+   * state TTL, so the excess leaves on its own.
+   */
+  const jar = Array.from({ length: 7 }, (_, i) => {
+    const state = String.fromCharCode(97 + i).repeat(43);
+    return `cre_sso_state_${state}=${state}`;
+  });
+  const cookie = jar.join('; ');
+  const [a, b] = await Promise.all([
+    fetch(`${base}/auth/start`, { redirect: 'manual', headers: { cookie } }),
+    fetch(`${base}/auth/start`, { redirect: 'manual', headers: { cookie } }),
+  ]);
+  assert.equal(a.status, 302);
+  assert.equal(b.status, 302);
+
+  const added = [];
+  for (const res of [a, b]) {
+    const set = res.headers.getSetCookie();
+    // Seven pending is below the limit, so neither start clears anything.
+    assert.ok(!set.some((c) => /Max-Age=0/.test(c)), 'nothing to prune at seven');
+    assert.equal(set.length, 1);
+    added.push(set[0]);
+  }
+  const names = new Set([...jar.map((c) => c.split('=')[0]),
+    ...added.map((c) => c.slice(0, c.indexOf('=')))]);
+  assert.equal(names.size, 9, 'two overlapping starts leave nine, one over the bound');
+
+  // The guarantee. Without a Max-Age the overrun above would be permanent.
+  const ttl = Math.floor(require('../src/config').sso.stateTtlMs / 1000);
+  for (const c of added) {
+    assert.match(c, new RegExp(`Max-Age=${ttl}(;|$)`, 'i'),
+      'an attempt cookie must expire, or racing starts grow the jar for good');
+  }
+});
+
 test('HTTP SSO clears browser state when server state expires or the provider exchange fails', async () => {
   const expired = await browserLogin();
   await pool.authPool.query(

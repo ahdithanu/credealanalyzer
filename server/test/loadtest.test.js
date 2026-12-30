@@ -19,6 +19,40 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { signIn, summarise, percentile, THRESHOLDS } = require('../src/admin/loadtest');
 
+test('the load client loads in production without the server\'s secrets', () => {
+  /**
+   * Greptile's second finding on the pull request, pinned.
+   *
+   * The client needed the session cookie's NAME, and reached it through
+   * require('../config') — which validates signing secrets and the SSO
+   * provider's settings at require time and throws when they are absent in
+   * production. So pointing a load generator at a staging URL demanded that
+   * the machine running it first hold the server's own keys.
+   *
+   * A child process with nothing in its environment is the only honest way to
+   * assert this: the test runner's own process already has what config wants.
+   * Re-add the config import and this fails with "Missing required environment
+   * variable", which is the message the finding was about.
+   */
+  const { execFileSync } = require('node:child_process');
+  const entry = require.resolve('../src/admin/loadtest');
+  const run = (script, env) => execFileSync(process.execPath, ['-e', script], {
+    env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  const out = run(`require(${JSON.stringify(entry)}); console.log('loaded')`,
+    { NODE_ENV: 'production' });
+  assert.match(out, /loaded/);
+
+  // And the control: the configuration it used to pull in really does refuse,
+  // so the assertion above is not passing because production validation is
+  // somehow lenient here.
+  assert.throws(() => run(
+    `require(${JSON.stringify(require.resolve('../src/config'))})`,
+    { NODE_ENV: 'production' },
+  ), /Missing required environment variable|Command failed/);
+});
+
 test('load test login returns the start cookie and discards spent state cookies', async () => {
   const original = global.fetch;
   const stateCookie = `cre_sso_state_${'a'.repeat(43)}=${'a'.repeat(43)}`;
