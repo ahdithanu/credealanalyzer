@@ -44,6 +44,17 @@
 import { propertyTypes, constructionTypes } from './propertyTypes';
 import { getPropertyTaxRate } from './markets';
 import { firmDefault } from './firmDefaults';
+import { unmeasuredInputs } from './materialInputs';
+
+/**
+ * Works budget, as a share of purchase price, below which an acquisition is
+ * treated as stabilised and underwritten from day one.
+ *
+ * 2% buys turnover paint and a roof patch on a building that is already let;
+ * it does not buy a repositioning. Exported so the UI can say which side of it
+ * a deal sits on, and so a test can sit on both sides of it deliberately.
+ */
+export const STABILISED_WORKS_THRESHOLD = 0.02;
 
 export const DEFAULT_ASSUMPTIONS = {
   rentGrowth: 0.03,           // annual
@@ -518,8 +529,65 @@ export function runModel(deal = {}, overrides = {}) {
     deal.operatingExpenseRatio ?? firmDefault('operatingExpenseRatio', propertyType) ?? 35;
   const a = { ...DEFAULT_ASSUMPTIONS, ...overrides, ...(deal.assumptions || {}) };
 
+  /**
+   * WHICH SCHEDULE THIS DEAL GETS.
+   *
+   * `constructionTypes.acquisition` carries `timeframe: 12`, so a stabilised
+   * building bought with no works was given a 12-month construction period, a
+   * lease-up ramp from zero occupancy and an interest reserve — a development
+   * schedule for a deal with nothing to develop. Total cost came out above the
+   * purchase price and the going-in cap read n/a on an asset whose whole
+   * attraction is its in-place income.
+   *
+   * So the works budget decides, not the label. Below the threshold there is
+   * nothing to build, and the deal is underwritten from day one.
+   *
+   * THE THRESHOLD IS A CLIFF, deliberately and visibly: a deal at 2.1% of price
+   * in works gets a construction period and one at 1.9% does not. That is why
+   * the chosen mode is reported on `timeline.mode` rather than inferred by each
+   * surface — a reader who disagrees with the classification can see it and
+   * override `constructionMonths` directly.
+   */
+  const worksBudget = Math.max(0, constructionCost) + Math.max(0, deal.ffe ?? 0);
+  const isStabilisedAcquisition = constCfg.hasInPlaceIncome
+    && worksBudget <= Math.max(0, purchasePrice) * STABILISED_WORKS_THRESHOLD;
+  const scheduleMode = isStabilisedAcquisition
+    ? 'stabilised-acquisition'
+    : (constCfg.hasInPlaceIncome ? 'repositioning' : 'development');
+
   const propertyTaxRate = deal.propertyTaxRate ?? getPropertyTaxRate(location);
-  const leaseUpMonths = a.leaseUpMonths ?? typeCfg.leaseUpMonths ?? 12;
+  /**
+   * PROPERTY TAX, stated three ways, in order of authority.
+   *
+   * 1. `propertyTaxAnnual` — the bill, in dollars. Wins outright. This is the
+   *    figure a listing actually quotes, and deriving it from a rate and a
+   *    basis when it is already known introduces error for no gain.
+   * 2. `assessedValue` — the basis the rate is struck on. This is also how a
+   *    non-reassessing state is expressed: you carry the existing assessment.
+   * 3. Neither — the rate is struck on total project cost, which for an
+   *    acquisition is the price and for a repositioning is price plus works.
+   *
+   * `reassessOnSale` defaults true, because that is what happens in most of the
+   * country and what case 3 computes. Turning it OFF without supplying a basis
+   * or a bill asks for a number the engine does not have: the carried-over
+   * assessment is a fact about the seller, not about this deal. That case is
+   * flagged rather than guessed — see `propertyTaxBasisUnknown`.
+   */
+  const nonNegative = (x) => (Number.isFinite(x) && x >= 0 ? x : null);
+  const propertyTaxAnnual = nonNegative(deal.propertyTaxAnnual);
+  const assessedValueInput = nonNegative(deal.assessedValue);
+  const reassessOnSale = deal.reassessOnSale ?? true;
+  const propertyTaxBasisUnknown =
+    propertyTaxAnnual === null && assessedValueInput === null && !reassessOnSale;
+  // A per-deal input, like constructionMonths, so the renovation timeline is
+  // keyed rather than fixed at the property type's 15 months. Zero for a
+  // stabilised acquisition: an asset that is already let does not lease up,
+  // and a 0 here starts the operating schedule at stabilised occupancy through
+  // the lease-up branch below rather than needing initialOccupancy set too.
+  const leaseUpMonths = Math.max(0, Math.round(
+    deal.leaseUpMonths ?? a.leaseUpMonths
+    ?? (isStabilisedAcquisition ? 0 : (typeCfg.leaseUpMonths ?? 12)),
+  ));
   // Lenders hold construction-to-perm debt interest-only until the asset
   // stabilises; amortising from completion charges principal against a
   // building that is still leasing up.
@@ -540,7 +608,9 @@ export function runModel(deal = {}, overrides = {}) {
 
   // Overridable per deal so a stabilised acquisition — bought and let, with no
   // works — can be modelled without inventing a construction period for it.
-  const C = Math.max(0, Math.round(deal.constructionMonths ?? constCfg.timeframe ?? 0));
+  const C = Math.max(0, Math.round(
+    deal.constructionMonths ?? (isStabilisedAcquisition ? 0 : (constCfg.timeframe ?? 0)),
+  ));
   const N = Math.max(0, Math.round(holdPeriod * 12));
 
   // Budget ------------------------------------------------------------------
@@ -619,8 +689,36 @@ export function runModel(deal = {}, overrides = {}) {
     capexReserveAnnual, leaseUpMonths, interestOnlyMonths, expenseRecoveryRate,
   ].every((x) => Number.isFinite(x));
 
-  if (!modellable || N === 0 || baseProjectCost <= 0) {
+  /**
+   * A material input nobody supplied routes here too.
+   *
+   * `grossRevenue = 0` above is a destructuring default, so a deal whose
+   * revenue was never entered arrives indistinguishable from one entered as
+   * zero — and the schedule then runs, producing a yield on cost of -1.30% and
+   * a DSCR of -0.52x. Those are not pessimistic readings of a bad deal. They
+   * are confident figures about a deal that has not been measured, and nothing
+   * downstream can tell them from the real thing.
+   *
+   * The raw record is consulted because it is the only place the distinction
+   * survives. This path already exists for a schedule that cannot be built and
+   * already reports `incomplete: true` with nulls throughout, which is exactly
+   * the right answer here: not measured, rather than measured and dreadful.
+   *
+   * BLANKS ONLY, at this layer. A revenue of zero passed deliberately is an
+   * instruction to a calculator, and guards below depend on being able to
+   * follow it: break-even reports null rather than 300% when reimbursement
+   * potential is the only denominator, and that state is reachable only by
+   * passing a revenue of zero on purpose. Refusing to model it would make
+   * those guards unreachable and their tests untestable. The screening layer
+   * applies the stricter rule, because a zero typed into a form is data entry
+   * rather than an instruction — see `countImpossibleZero` in materialInputs.
+   */
+  const unmeasured = unmeasuredInputs(deal, { countImpossibleZero: false });
+
+  if (!modellable || N === 0 || baseProjectCost <= 0 || unmeasured.length) {
     return degenerateResult({
+      scheduleMode,
+      unmeasured,
       // The capital plan is an INPUT and is known even here; only the figures
       // that need a schedule are not. Reporting the line items as zero on a
       // deal whose land alone is a million dollars is the same conflation of
@@ -713,7 +811,25 @@ export function runModel(deal = {}, overrides = {}) {
   // not known until the interest reserve that this figure feeds has finished
   // accumulating — charging it here would be circular as well as wrong.
   const hasInPlaceIncome = constCfg.hasInPlaceIncome;
-  const inPlaceRevenue = hasInPlaceIncome ? Math.max(0, a.inPlaceRevenue) : 0;
+  // On a stabilised acquisition the in-place income IS the income underwritten:
+  // the gross revenue field is what the buyer is purchasing, not a stabilised
+  // figure to be reached after a lease-up that does not happen. Defaulting it
+  // to zero is what reported "no in-place revenue is underwritten" on deals
+  // whose revenue had been keyed in.
+  //
+  // An explicitly supplied value always wins, including an explicit zero — an
+  // acquisition bought vacant is a real deal and must not have income invented
+  // for it. `a.inPlaceRevenue` cannot express that, because its own default is
+  // zero, so the raw inputs are read here instead.
+  const inPlaceRevenueInput = deal.inPlaceRevenue
+    ?? overrides.inPlaceRevenue
+    ?? deal.assumptions?.inPlaceRevenue;
+  const inPlaceRevenueDefault = isStabilisedAcquisition
+    ? grossRevenue
+    : DEFAULT_ASSUMPTIONS.inPlaceRevenue;
+  const inPlaceRevenue = hasInPlaceIncome
+    ? Math.max(0, inPlaceRevenueInput ?? inPlaceRevenueDefault)
+    : 0;
   // In-place rent against gross potential rent is the occupancy already let.
   const inPlaceOcc = grossRevenue > 0 ? Math.min(1, inPlaceRevenue / grossRevenue) : 0;
   // Through `opexAt`, the SAME function `operatingMonth` below uses. Not struck
@@ -730,7 +846,13 @@ export function runModel(deal = {}, overrides = {}) {
   const inPlaceOpex = hasInPlaceIncome
     ? opexAt(grossRevenue * (operatingExpenseRatio / 100), inPlaceOcc)
     : 0;
-  const inPlaceTax = hasInPlaceIncome ? land * (propertyTaxRate / 100) : 0;
+  // A stated bill is the bill here too, so the going-in cap and the operating
+  // schedule cannot be struck on two different tax figures. Absent one, the
+  // basis stays the purchase price: during a renovation the improvement has not
+  // been made, so it has not been assessed either.
+  const inPlaceTax = hasInPlaceIncome
+    ? (propertyTaxAnnual ?? (assessedValueInput ?? land) * (propertyTaxRate / 100))
+    : 0;
   // Vacant space has nobody to bill, so recoveries scale with what is let.
   const inPlaceRecoveries = (inPlaceOpex + inPlaceTax) * expenseRecoveryRate * inPlaceOcc;
   const inPlaceReserve = hasInPlaceIncome ? capexReserveAnnual : 0;
@@ -948,6 +1070,19 @@ export function runModel(deal = {}, overrides = {}) {
 
   // Operating period ---------------------------------------------------------
   /** Projected operating figures `t` months after completion. */
+  /**
+   * The annual tax bill in operating year `yr`, on whichever of the three
+   * statements above the deal supplied. One function, so the schedule, the
+   * break-even and the stabilised outgoings cannot drift onto different bases.
+   *
+   * The dollar bill escalates too: a stated assessment is a fact about this
+   * year, not a promise about the next five.
+   */
+  const assessedBasis = assessedValueInput ?? totalProjectCost;
+  const taxAt = (yr) => (propertyTaxAnnual !== null
+    ? propertyTaxAnnual * Math.pow(1 + a.assessmentGrowth, yr)
+    : assessedBasis * Math.pow(1 + a.assessmentGrowth, yr) * (propertyTaxRate / 100));
+
   const operatingMonth = (t) => {
     const yr = t / 12;
     const gpr = (grossRevenue / 12) * Math.pow(1 + a.rentGrowth, yr);
@@ -964,8 +1099,7 @@ export function runModel(deal = {}, overrides = {}) {
       (grossRevenue / 12) * (operatingExpenseRatio / 100) * Math.pow(1 + a.expenseGrowth, yr);
     const opex = opexAt(opexAtFullOccupancy, occ);
 
-    const assessed = totalProjectCost * Math.pow(1 + a.assessmentGrowth, yr);
-    const tax = (assessed * (propertyTaxRate / 100)) / 12;
+    const tax = taxAt(yr) / 12;
     const reserve = (capexReserveAnnual / 12) * Math.pow(1 + a.expenseGrowth, yr);
 
     // Expense reimbursements. Under NNN and NN leases the tenant repays
@@ -1049,10 +1183,28 @@ export function runModel(deal = {}, overrides = {}) {
   const outflows = -equityFlows.filter((f) => f < 0).reduce((s, f) => s + f, 0);
   const equityMultiple = outflows > 0 ? inflows / outflows : null;
 
-  let cum = 0;
+  /**
+   * The most equity ever at risk — measured BEFORE the same month's income.
+   *
+   * The equity cheque is wired at closing and the month's cash is collected
+   * across the month that follows it. `equityFlow` nets both into one period,
+   * so summing it reports the peak net of income that had not been received
+   * when the money went in. On a schedule whose first month earns nothing —
+   * ground-up, or an acquisition leasing up from empty — the two agree, which
+   * is why this went unnoticed: a stabilised acquisition earns from month 0,
+   * and the netted figure came out BELOW the closing cheque it had just
+   * written. Peak equity understating equity at risk is the wrong direction
+   * for a number read as downside.
+   *
+   * `equityFlow = cashFlow - equityDraw`, so the month's inflow is their sum.
+   */
   let peakEquity = 0;
-  for (const f of equityFlows) { cum += f; peakEquity = Math.min(peakEquity, cum); }
-  peakEquity = -peakEquity;
+  let outstanding = 0;
+  for (const m of months) {
+    outstanding += m.equityDraw;
+    peakEquity = Math.max(peakEquity, outstanding);
+    outstanding -= (m.equityFlow + m.equityDraw);
+  }
 
   // Stabilised year: the first full 12 months at stabilised occupancy.
   const stabStart = Math.min(leaseUpMonths, Math.max(0, N - 12));
@@ -1250,8 +1402,26 @@ export function runModel(deal = {}, overrides = {}) {
       yieldOnCost, goingInCapRate, goingInNOI, acquisitionBasis, goingInCapUnavailable,
       developmentSpreadBps, stabilizedDSCR, minDSCR, minStabilizedDSCR, debtYield,
       stabilizationMonth: C + stabStart, interestOnlyMonths,
+      // The tax the stabilised year actually carries, and the total expense
+      // load including it. The ratio keyed on the form is EXCLUSIVE of tax, and
+      // a reader who takes it for the whole load understates outgoings by the
+      // entire tax bill — 2.81% of basis in Harris County. Reported beside the
+      // ratio so the two cannot be confused.
+      stabilizedPropertyTax: stabilizedTax,
+      effectiveExpenseRatio: grossPotentialRevenue > 0
+        ? (stabilizedOpexAtFullOccupancy + stabilizedTax) / grossPotentialRevenue
+        : null,
+      // True when the deal says it does not reassess on sale but supplies
+      // neither a bill nor an assessed value. The carried-over assessment is a
+      // fact about the seller; the figure above is struck on the price instead
+      // and is therefore an upper bound, not the bill.
+      propertyTaxBasisUnknown,
     },
-    timeline: { constructionMonths: C, operatingMonths: N, leaseUpMonths, saleMonth: C + N - 1 },
+    timeline: { constructionMonths: C, operatingMonths: N, leaseUpMonths, saleMonth: C + N - 1, mode: scheduleMode },
+    // Empty on this path by construction: a model that ran had everything it
+    // needed. Present so that `result.unmeasured` is always an array and no
+    // caller has to know which return it got.
+    unmeasured: [],
   };
 }
 
@@ -1283,7 +1453,7 @@ function rollUpAnnual(months) {
 function degenerateResult({
   lineItems, baseProjectCost, propertyTaxRate, equityCommitment, loanCommitment,
   interestRate, loanTerm, exitCapRate, leaseUpMonths, capexReserveAnnual,
-  expenseRecoveryRate, a, C, N,
+  expenseRecoveryRate, a, C, N, scheduleMode = null, unmeasured = [],
 }) {
   // Every figure that needs a schedule is unknown, not zero. This model is
   // marked `incomplete`, and a caller reading a confident 0 off it — no NOI, no
@@ -1351,6 +1521,7 @@ function degenerateResult({
       stabilizedNOI: null, stabilizedDebtService: null, stabilizedOccupancy: null,
       grossPotentialRevenue: null, stabilizedOutgoings: null, breakEvenOccupancy: null,
       yieldOnCost: null, goingInCapRate: null, goingInNOI: null, acquisitionBasis: null,
+      stabilizedPropertyTax: null, effectiveExpenseRatio: null, propertyTaxBasisUnknown: false,
       // An unmodelled deal has not established that any of the three specific
       // reasons applies, so the reason is unknown too rather than asserted.
       goingInCapUnavailable: null,
@@ -1362,8 +1533,18 @@ function degenerateResult({
     // The construction and hold lengths ARE known — they are inputs, and one of
     // them being zero is why this path was taken. The lease-up and the sale
     // month are properties of a schedule that does not exist.
-    timeline: { constructionMonths: C, operatingMonths: N, leaseUpMonths: null, saleMonth: null },
+    // The mode is a property of the INPUTS — the works budget against the
+    // price — so it is known even when no schedule could be built, and
+    // reporting it as null here would make a caller branch on which return it
+    // got rather than on what the deal is.
+    timeline: {
+      constructionMonths: C, operatingMonths: N, leaseUpMonths: null, saleMonth: null,
+      mode: scheduleMode,
+    },
     incomplete: true,
+    // WHICH inputs were not measured, so a surface can name them rather than
+    // printing a bare "n/a" that a reader reads as a tool failure.
+    unmeasured,
   };
 }
 

@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """Break each guarded behaviour of the extraction eval, confirm a test fails.
 
-    python3 -I scripts/mutation-check.py
+    python3 -I scripts/mutation-check.py                 # every mutation
+    python3 -I scripts/mutation-check.py "debt options"  # only matching ones
+
+An argument filters mutations by a substring of their description or path. Each
+mutation still runs the WHOLE suite it belongs to — narrowing that would be a
+different and weaker check, since a mutation in one module is often caught by a
+test in another. A filtered run says so in its summary and must never be quoted
+as a clean harness.
 
 A suite that passes is only evidence if it can fail. Each mutation below is a
 plausible regression in one guard: the source is edited, the extraction
@@ -21,6 +28,53 @@ X = "src/extraction/"
 
 # (file, old, new, what the mutation breaks)
 MUTATIONS = [
+    ("src/lib/materialInputs.js", "    if (raw === undefined || raw === null || raw === '') {",
+     "    if (false) {", "a blank revenue reads as measured"),
+    ("src/lib/materialInputs.js", "      else if (n === 0 && input.zeroIsImpossible && countImpossibleZero) reason = UNMEASURED.IMPOSSIBLE_ZERO;",
+     "      else if (false) reason = UNMEASURED.IMPOSSIBLE_ZERO;",
+     "a typed zero reads as measured at the screening layer"),
+    ("src/lib/finance.js", "  if (!modellable || N === 0 || baseProjectCost <= 0 || unmeasured.length) {",
+     "  if (!modellable || N === 0 || baseProjectCost <= 0) {",
+     "an unmeasured deal is modelled anyway, producing a negative DSCR"),
+    ("src/lib/finance.js", "  const unmeasured = unmeasuredInputs(deal, { countImpossibleZero: false });",
+     "  const unmeasured = unmeasuredInputs(deal);",
+     "the engine refuses a deliberate zero, making its own guards unreachable"),
+    ("src/lib/buyBox.js", "  if (unknown > 0) verdict = 'incomplete';\n  else if (hardFailures.length) verdict = 'fail';",
+     "  if (hardFailures.length) verdict = 'fail';\n  else if (unknown > 0) verdict = 'incomplete';",
+     "a hard failure outranks an unmeasured criterion again"),
+    ("src/lib/rentLift.js", "  const annualGrossGain = u * lift * 12 * realisedOcc;",
+     "  const annualGrossGain = u * lift * 12;",
+     "occupancy dropped: a potential rent gain reported as a realised one"),
+    ("src/lib/rentLift.js", "    annualNetGain = annualGrossGain * (1 - ratio / 100);",
+     "    annualNetGain = annualGrossGain;",
+     "the expense ratio is not netted, so gross rent is reported as NOI"),
+    ("src/lib/rentLift.js", "  if (lift <= 0) {", "  if (false) {",
+     "a rent roll above market capitalises a negative lift as a loss"),
+    ("src/lib/rentLift.js", "  const cap = capPct === null ? null : capPct / 100;",
+     "  const cap = capPct;", "cap rate taken as a decimal when it is percent"),
+    ("src/lib/rentLift.js", "  const realisedOcc = occ === null ? 1 : Math.min(1, Math.max(0, occ));",
+     "  const realisedOcc = occ === null ? 1 : occ;",
+     "occupancy above 100% invents value"),
+    ("src/lib/buyBox.js", "  return { key, label, severity, note, threshold: '', test: () => 'reported', format };",
+     "  return { key, label, severity, note, threshold: 'any', test: () => 'pass', format };",
+     "a reported fact becomes a graded criterion and moves the verdict"),
+    ("src/lib/buyBox.js", "    sellerUrgency: (deal.debtAssessment ?? debt)?.urgency ?? null,",
+     "    sellerUrgency: (deal.debtAssessment ?? debt)?.urgency ?? 'none',",
+     "an unassessed loan reports a comfortable seller"),
+    ("src/lib/buyBox.js", "    monthsToMaturity: (deal.debtAssessment ?? debt)?.monthsToMaturity ?? null,",
+     "    monthsToMaturity: (deal.debtAssessment ?? debt)?.monthsToMaturity ?? 0,",
+     "an undated maturity reports as due now"),
+    ("src/lib/existingDebt.js", "reasons: ['No loan terms supplied; seller position not assessed'] };",
+     "urgency: 'none', reasons: ['No loan terms supplied'] };",
+     "missing loan data reads as 'no urgency' instead of 'unknown'"),
+    ("src/lib/existingDebt.js", "  if (String(rateType).toLowerCase() === 'variable') {",
+     "  if (false) {", "a floating rate raises no urgency"),
+    ("src/lib/existingDebt.js", "  if (interestOnly || !(amortizationYears > 0)) return balance;",
+     "  if (!(amortizationYears > 0)) return balance;",
+     "an interest-only loan is amortised down, understating the balloon"),
+    ("src/lib/existingDebt.js", "amortizingPayment(balance, annualRate / 100, amortizationYears);",
+     "amortizingPayment(balance, annualRate, amortizationYears);",
+     "percent passed where amortizingPayment wants a decimal rate"),
     (X + "edgar.js", "  if (res.status === 403) {", "  if (false) {",
      "a 403 says nothing about the User-Agent or the network"),
     (X + "edgar.js", "    if (!/@/.test(userAgent)) {", "    if (true) {",
@@ -199,6 +253,91 @@ MUTATIONS = [
      "[verify] a header offering alternatives (Year Built/ Renovated) is judged as a mismatch instead of ambiguous"),
     ("src/extraction/readCheck.js", "out.inconsistentRate = checked === 0 ? null : out.inconsistent / checked;", "out.inconsistentRate = checked === 0 ? 0 : out.inconsistent / checked;",
      "[verify] an unchecked set reports an inconsistent rate of 0 instead of null"),
+    # file I/O: picking a file and handing one back
+    ("src/lib/fileIo.js", "    reader.onerror = () => reject(reader.error ?? new Error(`Could not read ${file.name || 'the file'}`));",
+     "    reader.onerror = () => resolve('');",
+     "[file io] a file that could not be read arrives as an empty file"),
+    ("src/lib/fileIo.js", "    reader.onabort = () => reject(new Error(`Reading ${file.name || 'the file'} was cancelled`));",
+     "    reader.onabort = () => resolve('');",
+     "[file io] a cancelled read arrives as an empty file"),
+    ("src/lib/fileIo.js", "    const blob = new Blob([bom ? `\\ufeff${body}` : body], { type });",
+     "    const blob = new Blob([body], { type });",
+     "[file io] the BOM is dropped, so Excel reads the export as mojibake"),
+    ("src/lib/fileIo.js", "      try { window.URL.revokeObjectURL(url); } catch { /* best effort */ }", "",
+     "[file io] the object URL is never revoked, pinning every exported blob in memory"),
+    ("src/lib/fileIo.js", "    return { ok: false, reason: DOWNLOAD_FAILED };", "    return { ok: true, reason: null };",
+     "[file io] a refused download reports success"),
+    ("src/screens/LoanWatchlist.jsx", "    input.value = '';", "",
+     "[file io] re-picking the same filename after a fix fires nothing"),
+    ("src/screens/LoanWatchlist.jsx", "      setFileError(`${file.name || 'That file'} could not be read: ${err.message}`);", "",
+     "[file io] a failed read is silent: no rows, no message, no sign anything happened"),
+    ("src/screens/LoanWatchlist.jsx", "    setFileError(ok ? null : downloadMessage(reason));", "",
+     "[file io] a download the browser refused looks like a button that does nothing"),
+    # loan maturity watchlist: research, kept out of underwriting
+    ("src/lib/watchlist.js", "  if (!hasSource) {", "  if (false) {",
+     "[watchlist] a record with no source reference reads as documented"),
+    ("src/lib/watchlist.js", "const sourced = (e) => Boolean(e) && (", "const sourced = (e) => true || (",
+     "[watchlist] anything counts as sourced, so hearsay moves dates and removes loans"),
+    ("src/lib/watchlist.js", "  const applied = events.filter(sourced);", "  const applied = events;",
+     "[watchlist] an unsourced extension moves the current maturity date"),
+    ("src/lib/watchlist.js", "  if (date < today) return BUCKET.MATURED;", "  if (date <= today) return BUCKET.MATURED;",
+     "[watchlist] a loan maturing on the as-of date reads as already matured"),
+    ("src/lib/watchlist.js", "  if (date < sixMonths) return BUCKET.DUE_6M;", "  if (date <= sixMonths) return BUCKET.DUE_6M;",
+     "[watchlist] the 6-month mark falls out of the pilot window"),
+    ("src/lib/watchlist.js", "  if (date <= eighteenMonths) return BUCKET.DUE_6_18M;", "  if (date < eighteenMonths) return BUCKET.DUE_6_18M;",
+     "[watchlist] the 18-month mark falls out of the pilot window"),
+    ("src/lib/watchlist.js", "  const release = history.find((e) => e && e.type === EVENT.RELEASE && sourced(e));",
+     "  const release = history.find((e) => e && e.type === EVENT.RELEASE);",
+     "[watchlist] an unsourced release removes a lead from the list silently"),
+    ("src/lib/watchlist.js", "pad(Math.min(d, daysInMonth(ny, nmo)))", "pad(d)",
+     "[watchlist] six months from 31 August becomes 3 March, moving the window"),
+    ("src/lib/watchlist.js", "      if (!Number.isFinite(units)) return false;", "      if (!Number.isFinite(units)) return true;",
+     "[watchlist] a property with no unit count passes a unit filter it was never measured for"),
+    ("src/lib/watchlistCsv.js", "    const lineNo = i + 1;", "    const lineNo = i;",
+     "[watchlist] a reported row number is one off from the file the user is reading"),
+    ("src/lib/watchlistCsv.js", "        reviewStatus: before.reviewStatus,", "        reviewStatus: loan.reviewStatus ?? before.reviewStatus,",
+     "[watchlist] an import overwrites the researcher's own review status"),
+    ("src/lib/watchlistCsv.js", "      const at = (target.loans || []).findIndex((l) => loanKey(target, l) === lKey);",
+     "      const at = -1;",
+     "[watchlist] importing the same CSV twice duplicates every loan"),
+    ("src/lib/watchlistCsv.js", "        maturityDate: before.maturityDate ?? loan.maturityDate ?? null,",
+     "        maturityDate: loan.maturityDate ?? before.maturityDate ?? null,",
+     "[watchlist] a conflicting import silently overwrites the stored maturity date"),
+    ("src/lib/watchlistStore.js", "const STORAGE_KEY = 'cre-deal-analyzer:watchlist';", "const STORAGE_KEY = 'cre-deal-analyzer:deals';",
+     "[watchlist] the watchlist writes over the saved deals"),
+    ("src/lib/watchlistStore.js", "      const { evidenceStatus, bucket, loanState: _ls, active, ...rest } = loan;", "      const rest = loan;",
+     "[watchlist] a derived status is written to disk and survives a rule change"),
+    # debt options: the same deal priced against several term sheets
+    ("src/lib/debtOptions.js", "if (!Number.isFinite(sheet.interestRate)) unpriceable.push(UNPRICEABLE.NO_RATE);",
+     "if (false) unpriceable.push(UNPRICEABLE.NO_RATE);",
+     "[debt options] a term sheet with no rate is priced at the engine's 6.5% house default"),
+    ("src/lib/debtOptions.js", "if (!(sheet.loanTerm > 0)) unpriceable.push(UNPRICEABLE.NO_TERM);",
+     "if (false) unpriceable.push(UNPRICEABLE.NO_TERM);",
+     "[debt options] a term sheet with no amortisation term is priced over the engine's 25 years"),
+    ("src/lib/debtOptions.js", "financingCosts: (deal.financingCosts ?? 0) + financingCosts,",
+     "financingCosts: (deal.financingCosts ?? 0),",
+     "[debt options] the origination fee is computed and then never charged to anyone"),
+    ("src/lib/debtOptions.js", "financingCosts: (deal.financingCosts ?? 0) + financingCosts,",
+     "financingCosts: financingCosts,",
+     "[debt options] the lender's points wipe out the deal's own financing costs"),
+    ("src/lib/debtOptions.js", "feeSettled = Math.abs(nextFee - fee) < FEE_TOLERANCE;",
+     "feeSettled = true;",
+     "[debt options] an unsettled fee fixed point reports as settled"),
+    ("src/lib/debtOptions.js", "if (sheet.rateType === RATE_TYPE.FLOATING) notModelled.push(NOT_MODELLED.FLOATING_RATE);",
+     "if (false) notModelled.push(NOT_MODELLED.FLOATING_RATE);",
+     "[debt options] a floating quote priced at today's index reads as a ten-year return"),
+    ("src/lib/debtOptions.js", "const wins = better === 'high' ? o[field] > best[field] : o[field] < best[field];",
+     "const wins = o[field] > best[field];",
+     "[debt options] the equity axis leads with the MOST expensive option"),
+    ("src/lib/debtOptions.js", "const tied = readable.filter((o) => o[field] === best[field]).map((o) => o.key);",
+     "const tied = [best.key];",
+     "[debt options] a coin-toss between identical quotes is presented as a finding"),
+    ("src/lib/debtOptions.js", "const sharedBindingConstraint = priced.length > 1 && bindings.size === 1",
+     "const sharedBindingConstraint = bindings.size === 1",
+     "[debt options] a lone term sheet reports that every lender is stopped the same way"),
+    ("src/lib/debtOptions.js", "comparable: priced.length > 1 && incomparable.length === 0,",
+     "comparable: priced.length > 1,",
+     "[debt options] a floating snapshot and a ten-year fixed quote are called comparable"),
     # extraction endpoint and live review
     ("server/src/routes/extractions.js", "      } else if (!sameValue(e.value, predicted.value)) {", "      } else if (false) {",
      "[extraction endpoint] a review can 'confirm' a value the model did not extract"),
@@ -256,12 +395,19 @@ def run_tests(path="src/extraction/x"):
 
 
 def main():
+    filters = [a for a in sys.argv[1:] if not a.startswith("-")]
+    selected = [m for m in MUTATIONS
+                if not filters or any(f in m[3] or f in m[0] for f in filters)]
+    if filters and not selected:
+        print(f"no mutation matches {filters!r}")
+        return 2
+
     if run_tests() != 0 or run_tests("src/x") != 0 or (run_tests("server/x") not in (0, None)):
         print("baseline: tests already fail; fix them before mutating")
         return 2
 
     caught = survived = stale = unrun = 0
-    for path, old, new, what in MUTATIONS:
+    for path, old, new, what in selected:
         f = ROOT / path
         original = f.read_text()
         n = original.count(old)
@@ -285,8 +431,9 @@ def main():
             survived += 1
             print(f"SURVIVED  {what}  ({path})")
 
-    total = len(MUTATIONS)
-    print(f"\n{caught}/{total} caught, {survived} survived, {stale} stale, {unrun} unrun")
+    total = len(selected)
+    scope = f"FILTERED by {filters!r} — {total} of {len(MUTATIONS)}" if filters else f"{total}"
+    print(f"\n{caught}/{scope} caught, {survived} survived, {stale} stale, {unrun} unrun")
     return 0 if caught == total else 1
 
 

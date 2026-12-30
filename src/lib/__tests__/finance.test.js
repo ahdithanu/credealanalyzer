@@ -391,6 +391,13 @@ describe('runModel — acquisition with in-place income', () => {
       purchasePrice: 12_000_000, constructionCost: 0, buildingSize: 50_000,
       grossRevenue, vacancyRate, operatingExpenseRatio: 30,
       downPayment: 100, interestRate: 6, loanTerm: 25, exitCapRate: 6.5, holdPeriod: 5,
+      // Stated, not inherited. With no works budget this deal now classifies as
+      // a stabilised acquisition and would be given no construction period at
+      // all — leaving no renovation month to compare against an operating one,
+      // which is the entire subject of this test. An explicit input outranks
+      // the mode default, so asking for the twelve months keeps the comparison
+      // this test exists to make.
+      constructionMonths: 12,
       assumptions: {
         inPlaceRevenue: grossRevenue * stabilizedOcc,
         rentGrowth: 0, expenseGrowth: 0, assessmentGrowth: 0,

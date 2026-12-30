@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { List, Calculator, Table, Split, TrendingUp, Map, FileText, FileSearch, Plus, Download, AlertTriangle } from 'lucide-react';
+import { List, Calculator, Table, Split, TrendingUp, Map, FileText, FileSearch, Plus, Download, AlertTriangle, CalendarClock } from 'lucide-react';
 
 import './ui/theme.css';
 import { calculateMetrics } from './lib/finance';
@@ -23,6 +23,8 @@ import MarketIntelligence from './screens/MarketIntelligence';
 import ICMemo from './screens/ICMemo';
 import DocumentReview from './screens/DocumentReview';
 import LiveDocumentReview from './screens/LiveDocumentReview';
+import LoanWatchlist from './screens/LoanWatchlist';
+import { loadWatchlist, saveWatchlist } from './lib/watchlistStore';
 
 const VIEWS = [
   { key: 'pipeline', label: 'Pipeline',     Icon: List },
@@ -32,6 +34,9 @@ const VIEWS = [
   { key: 'sensitivity', label: 'Sensitivity', Icon: TrendingUp },
   { key: 'market',   label: 'Market Intel', Icon: Map },
   { key: 'memo',     label: 'IC Memo',      Icon: FileText },
+  // Research, not underwriting. Last in the rail and reachable with no deal
+  // selected, because an off-market lead has no deal to select.
+  { key: 'watchlist', label: 'Loan Watchlist', Icon: CalendarClock },
 ];
 
 /** Role decides the landing screen: analysts model, VPs triage. */
@@ -101,6 +106,11 @@ export default function App({ documentReview = null } = {}) {
   const [posture, setPosture] = useState('form');
   // The uploaded document open for review, as { dealId, docId }, or null.
   const [reviewTarget, setReviewTarget] = useState(null);
+  // The loan maturity watchlist, held and persisted entirely apart from deals.
+  // It is research: no entry here grades, scores or changes a deal.
+  const [watchlist, setWatchlist] = useState([]);
+  const [watchlistNotice, setWatchlistNotice] = useState(null);
+  const [watchlistHydrated, setWatchlistHydrated] = useState(false);
   const session = useSession();
 
   // ── Hydration ────────────────────────────────────────────────────────────
@@ -144,6 +154,26 @@ export default function App({ documentReview = null } = {}) {
     // pipeline rather than leave the previous firm's deals on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.status, session.tenant?.id]);
+
+  // ── The watchlist ────────────────────────────────────────────────────────
+  //
+  // Loaded and written on its own key, in both single-user and multi-tenant
+  // mode, because it is browser-local research either way. It deliberately does
+  // NOT wait on `hydrated` (the deals flag) and does not seed anything: an
+  // empty watchlist is an empty watchlist, and a sample lead is
+  // indistinguishable from a real one once it is in the list.
+  useEffect(() => {
+    const { properties, error } = loadWatchlist();
+    setWatchlist(properties);
+    setWatchlistNotice(watchlistMessage(error));
+    setWatchlistHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!watchlistHydrated) return;
+    const { ok, error } = saveWatchlist(watchlist);
+    setWatchlistNotice(ok ? null : watchlistMessage(error));
+  }, [watchlist, watchlistHydrated]);
 
   // Local mode writes the whole collection on every change, because that is
   // what localStorage is: one key holding one document. Remote mode does NOT —
@@ -233,7 +263,9 @@ export default function App({ documentReview = null } = {}) {
 
   const notices = statusNotices({ ...storageState, rejectedWaterfalls, unreadableDeals });
   const showDocuments = view === 'documents' && Boolean(documentReview || reviewTarget);
-  const needsDeal = view !== 'pipeline' && !showDocuments && !selected;
+  // The watchlist is exempt from both deal gates: an off-market lead does not
+  // require a deal entry, so the screen must open with an empty pipeline.
+  const needsDeal = view !== 'pipeline' && view !== 'watchlist' && !showDocuments && !selected;
 
   // ── The gate ─────────────────────────────────────────────────────────────
   //
@@ -346,6 +378,13 @@ export default function App({ documentReview = null } = {}) {
                 onApplyDeal={updateDeal}
               />
             )
+          ) : view === 'watchlist' ? (
+            <LoanWatchlist
+              properties={watchlist}
+              onChange={setWatchlist}
+              deals={deals}
+              notice={watchlistNotice}
+            />
           ) : !deals.length ? (
             <div className="empty">
               No deals yet. Create one to begin underwriting.
@@ -387,6 +426,27 @@ export default function App({ documentReview = null } = {}) {
  * quota failed the probe and every caller was told the facility was missing —
  * and a notice nobody can reach is not a notice.
  */
+/**
+ * What to tell a researcher when the watchlist cannot be stored.
+ *
+ * Separate from `statusNotices` so a watchlist problem never appears as a deal
+ * problem, or the reverse: the two stores fail independently and a notice that
+ * names the wrong one sends somebody to delete the wrong thing.
+ */
+export function watchlistMessage(error) {
+  if (!error) return null;
+  if (error === 'corrupt') {
+    return 'The saved watchlist could not be read. The unreadable copy has been kept under a separate key; the list starts empty.';
+  }
+  if (error === 'quota') {
+    return 'Browser storage is full, so watchlist changes are not being saved. Export to CSV, then remove some rows.';
+  }
+  if (error === 'unavailable') {
+    return 'Browser storage is unavailable, so the watchlist will not persist when you close this tab. Export to CSV to keep your work.';
+  }
+  return 'The watchlist could not be saved to this browser. Export to CSV to keep your work.';
+}
+
 export function statusNotices({ available, loadError, writeError, rejectedWaterfalls, unreadableDeals }) {
   const out = [];
   if (loadError === 'corrupt') {
