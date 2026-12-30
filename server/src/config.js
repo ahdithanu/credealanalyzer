@@ -100,8 +100,18 @@ const config = {
    * obvious name, and production still has the WAF in front doing the precise
    * counting per address.
    */
+  // Document extraction calls the Anthropic API. The key is OPTIONAL: without
+  // it, extraction answers 503 extraction_not_configured and everything else
+  // (upload, review of earlier runs) still works. It is a server-side secret
+  // and never reaches the browser.
+  extraction: {
+    apiKey: process.env.ANTHROPIC_API_KEY || null,
+  },
   rateLimits: {
     global: Number(process.env.RATE_LIMIT_GLOBAL || 600),
+    // Every extraction is a paid model call over a whole document. Per TENANT
+    // per hour, not per address (see the extraction mount in app.js).
+    extraction: Number(process.env.RATE_LIMIT_EXTRACTION || 30),
     auth: Number(process.env.RATE_LIMIT_AUTH || 30),
     export: Number(process.env.RATE_LIMIT_EXPORT || 5),
     csp: Number(process.env.RATE_LIMIT_CSP || 60),

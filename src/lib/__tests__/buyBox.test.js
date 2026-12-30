@@ -207,7 +207,17 @@ describe('measurements are conventional, so verdicts are not wrong for the wrong
     }), STRIP_CENTER_BOX.key, { asOf: ASOF });
     expect(narrow.results.find((r) => r.key === 'price').status).toBe('pass');
     expect(narrow.results.find((r) => r.key === 'pricePSF').status).toBe('fail');
-    expect(narrow.verdict).toBe('fail');
+
+    // The rate failure is real and is reported. The VERDICT is 'incomplete'
+    // rather than 'fail' because this deal carries no rent roll, so
+    // concentration, restaurant share and WALT were never measured — and an
+    // unmeasured criterion now outranks a hard failure. Both facts survive,
+    // which is the point: the hard failure is on `hardFailures` where a reader
+    // can see it, instead of being compressed into the same word as "we have
+    // not finished looking".
+    expect(narrow.verdict).toBe('incomplete');
+    expect(narrow.hardFailures.map((f) => f.key)).toContain('pricePSF');
+    expect(narrow.unknown).toBeGreaterThan(0);
   });
 
   it('a soft failure is review, not fail', () => {
@@ -266,8 +276,21 @@ describe('ranking a shortlist', () => {
       { name: 'unknown', propertyType: 'retail', purchasePrice: 2_400_000 },
     ], STRIP_CENTER_BOX.key, { asOf: ASOF });
 
-    expect(ranked.map((r) => r.deal.name)).toEqual(['clean', 'unknown', 'priced out']);
-    expect(ranked.map((r) => r.verdict)).toEqual(['pass', 'incomplete', 'fail']);
+    // 'priced out' breaches the price rule AND has most of the box unmeasured,
+    // so it now reads 'incomplete' like the sparse deal rather than 'fail'.
+    // Its breach is still reported.
+    expect(ranked[0].deal.name).toBe('clean');
+    expect(ranked[0].verdict).toBe('pass');
+
+    const rest = ranked.slice(1);
+    expect(rest.map((r) => r.verdict)).toEqual(['incomplete', 'incomplete']);
+    expect(rest.map((r) => r.deal.name).sort()).toEqual(['priced out', 'unknown']);
+
+    // Order WITHIN the two is left unasserted on purpose: they tie on verdict
+    // and the comparator then falls to pass and fail counts, which is a
+    // ranking detail rather than the contract this test is about.
+    const pricedOut = ranked.find((r) => r.deal.name === 'priced out');
+    expect(pricedOut.hardFailures.length).toBeGreaterThan(0);
   });
 
   it('among incomplete deals, the better-known one ranks first', () => {
