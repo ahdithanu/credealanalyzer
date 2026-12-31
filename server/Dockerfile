@@ -30,6 +30,35 @@ FROM node:22-alpine
 # Patch the base image at build time. An image pinned to a digest with known
 # CVEs in libssl is not more secure for being reproducible.
 RUN apk upgrade --no-cache
+
+# Take the package managers out of the RUNTIME image.
+#
+# WHY, concretely. The image scan in CI was red for months on 36 HIGH/CRITICAL
+# findings, and every single one of them was in npm's own bundled dependency
+# tree — tar, cross-spawn, brace-expansion, pacote, sigstore, ip-address,
+# picomatch, http-cache-semantics — at
+# /usr/local/lib/node_modules/npm/node_modules/. Not one was in app/node_modules,
+# which scanned clean. The vulnerable code was a package manager this container
+# never runs, shipped by the base image, and no amount of dependency hygiene on
+# our side could clear it.
+#
+# Nothing here needs them. The deps stage above does the installing; this stage
+# only runs node. The admin CLIs (`npm run tenants`, `npm run audit:verify`) are
+# run from a checkout against the database over the network, as
+# docs/runbooks/incident-response.md says — in `server/`, not in a container.
+# The AWS migration task already invokes `node src/db/migrate.js` directly
+# (infra/lib/platform.js), which is the only deployment on this branch.
+#
+# This is also the smaller, duller attack surface: a package manager in a
+# production image is a credentialled fetch-and-execute tool sitting next to the
+# application, and this one had a command-injection CVE in it.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
+           /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && ! command -v npm \
+ && ! command -v yarn \
+ && node --version
+
 WORKDIR /app
 ENV NODE_ENV=production
 
