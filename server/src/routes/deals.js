@@ -30,6 +30,8 @@ const { sealPayload, presentDeal, presentDeals } = require('../crypto/keyring');
 
 const MAX_PAYLOAD_BYTES = 512 * 1024;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Reject an oversized or malformed deal before it reaches the database. */
 function validateDeal(body) {
   const errors = [];
@@ -61,6 +63,29 @@ const audit = (db, req, action, subjectId, detail) => db.query(
 
 function dealRoutes() {
   const r = express.Router();
+
+  /**
+   * A path segment that is not a uuid cannot name a deal, so it is a 404 here
+   * rather than a cast error three frames down.
+   *
+   * Not tidiness. `id` goes into `WHERE id = $1` against a uuid column, and
+   * Postgres answers a malformed one with "invalid input syntax for type
+   * uuid" — which the error handler in app.js turns into a 500 AND a
+   * `server_error` security event. That event is the metric behind
+   * ServerErrorAlarm in infra/lib/platform.js, which pages above ten in a
+   * period. So any signed-in account, including the read-only one, could put
+   * the operator's 5xx alarm into ALARM with eleven requests and hold it
+   * there with a few hundred a minute — burying the real fault the alarm
+   * exists to surface, and billing us for the log lines.
+   *
+   * routes/documents.js and routes/extractions.js have refused a malformed id
+   * at the router since they were written. This router is the one that did
+   * not, and nothing here needed to be different.
+   */
+  r.param('id', (req, res, next, id) => {
+    if (!UUID.test(id || '')) { res.status(404).json({ error: 'not_found' }); return; }
+    next();
+  });
 
   r.get('/', async (req, res, next) => {
     try {

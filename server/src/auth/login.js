@@ -8,6 +8,7 @@ const session = require('./session');
 const { emailDomain, securityEvent, KIND } = require('../obs/securityLog');
 const mfa = require('./mfa');
 const magicLink = require('./magicLink');
+const redirect = require('./redirect');
 
 /**
  * The login handshake: where a tenant is DECIDED.
@@ -77,13 +78,11 @@ async function begin({ tenantHint, redirectTo, ip }) {
   const state = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + config.sso.stateTtlMs);
 
-  // Only relative paths. An open redirect here would let a phishing page
-  // borrow our domain to bounce a freshly authenticated user somewhere else.
-  const safeRedirect = typeof redirectTo === 'string'
-    && redirectTo.startsWith('/')
-    && !redirectTo.startsWith('//')
-    ? redirectTo
-    : '/';
+  // Only paths that resolve onto our own origin. An open redirect here would
+  // let a phishing page borrow our domain to bounce a freshly authenticated
+  // user somewhere else. See auth/redirect.js for why this is a resolution
+  // and not a prefix check.
+  const safeRedirect = redirect.safeRedirect(redirectTo);
 
   let organizationId = null;
   if (tenantHint) {

@@ -6,6 +6,7 @@ const { authPool } = require('../db/pool');
 const mfa = require('./mfa');
 const { mailer } = require('./mailer');
 const { securityEvent, KIND, emailDomain } = require('../obs/securityLog');
+const { safeRedirect } = require('./redirect');
 
 /**
  * Single-use email sign-in links.
@@ -210,14 +211,19 @@ function callbackUrl() {
 }
 
 /**
- * Only a relative path survives. The same constraint login.begin() applies, for
- * the same reason: this value is echoed into a redirect after a session cookie
- * is set, so an absolute URL here is an open redirect that carries a freshly
+ * Only a path on our own origin survives. The same constraint login.begin()
+ * applies, through the same function, for the same reason: this value is
+ * echoed into a redirect after a session cookie is set, so anything that
+ * resolves off our origin is an open redirect carrying a freshly
  * authenticated user to someone else's site.
+ *
+ * Null rather than '/' when there is nothing usable, because the column is
+ * nullable here and login.js supplies the default on the way out. The two
+ * paths agreeing on WHERE is the point; they need not agree on how they spell
+ * "nowhere".
  */
 function relativeRedirect(to) {
-  if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//')) return null;
-  return to;
+  return safeRedirect(to, null);
 }
 
 /**

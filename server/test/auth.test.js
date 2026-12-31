@@ -13,7 +13,7 @@ const { freshDatabase, seedTwoTenants } = require('./helpers');
 
 process.env.SSO_PROVIDER = 'stub';
 
-let env, seed, login, brokerMod, stub, pool;
+let env, seed, login, brokerMod, stub, pool, config;
 
 test.before(async () => {
   env = await freshDatabase('auth');
@@ -24,6 +24,7 @@ test.before(async () => {
   login = require('../src/auth/login');
   brokerMod = require('../src/auth/broker');
   pool = require('../src/db/pool');
+  config = require('../src/config');
   stub = brokerMod.broker();
 });
 
@@ -229,4 +230,68 @@ test('a session token is stored only as a hash', async () => {
     'SELECT 1 FROM sessions WHERE token_hash::text LIKE $1', [`%${r.token}%`],
   );
   assert.equal(direct.rows.length, 0);
+});
+
+/**
+ * THE SAME TEST, WRITTEN AGAINST THE RESOLVER INSTEAD OF THE STRING.
+ *
+ * The test above asks whether a few known-bad strings survive. It passes, and
+ * it passed while `/\evil.example` went all the way through: that one starts
+ * with a slash and is not `//`, so the prefix check admits it — and then
+ * `new URL(stored, appOrigin)` in routes/auth.js resolves it to
+ * http://evil.example/, because the WHATWG URL parser treats a backslash in a
+ * special scheme exactly as it treats a slash.
+ *
+ * So the question is not "does this string look relative". It is "where does
+ * the browser actually end up", and that is what these assert, through the
+ * same `new URL` the route uses.
+ */
+test('a redirect target cannot resolve off our own origin', async () => {
+  const offsite = [
+    '/\\evil.example',          // backslash: the URL parser reads it as a slash
+    '/\\/evil.example',
+    '\\\\evil.example',
+    '/\\\\evil.example',
+    '//evil.example',
+    'https://evil.example/steal',
+    'javascript:alert(1)',
+    '\t//evil.example',
+    '/..//evil.example',       // resolves on our origin once, off it the second time
+    '/./..//evil.example',
+  ];
+  const origin = new URL(config.appOrigin).origin;
+  for (const bad of offsite) {
+    const begun = await login.begin({ redirectTo: bad });
+    const row = await pool.unscoped().query(
+      'SELECT redirect_to FROM sso_states WHERE state = $1', [begun.state],
+    );
+    const stored = row.rows[0].redirect_to;
+    // Where routes/auth.js would actually send the browser, with the session
+    // cookie already set.
+    const landing = new URL(stored, config.appOrigin);
+    assert.equal(landing.origin, origin,
+      `${JSON.stringify(bad)} was stored as ${JSON.stringify(stored)} and resolves to ${landing}`);
+  }
+});
+
+test('an ordinary relative redirect still survives intact', async () => {
+  for (const good of ['/', '/pipeline', '/deals/abc?tab=debt#noi']) {
+    const begun = await login.begin({ redirectTo: good });
+    const row = await pool.unscoped().query(
+      'SELECT redirect_to FROM sso_states WHERE state = $1', [begun.state],
+    );
+    assert.equal(row.rows[0].redirect_to, good);
+  }
+});
+
+test('the mailed-link redirect is held to the same rule', async () => {
+  const magicLink = require('../src/auth/magicLink');
+  const origin = new URL(config.appOrigin).origin;
+  for (const bad of ['/\\evil.example', '/\\/evil.example', '//evil.example', 'https://evil.example']) {
+    const kept = magicLink.relativeRedirect(bad);
+    const landing = new URL(kept === null ? '/' : kept, config.appOrigin);
+    assert.equal(landing.origin, origin,
+      `${JSON.stringify(bad)} was kept as ${JSON.stringify(kept)} and resolves to ${landing}`);
+  }
+  assert.equal(magicLink.relativeRedirect('/pipeline'), '/pipeline');
 });

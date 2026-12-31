@@ -245,3 +245,66 @@ test('the health endpoint is public and reveals nothing', async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { ok: true });
 });
+
+/**
+ * A MALFORMED ID IS A CLIENT'S MISTAKE, NOT THE SERVER'S.
+ *
+ * `id` goes straight into a query against a uuid column, so a path segment
+ * that is not a uuid comes back as a cast error, becomes a 500, and — the part
+ * that matters — writes a `server_error` security event. That metric drives
+ * ServerErrorAlarm in infra/lib/platform.js, which pages at more than ten in a
+ * period. Eleven requests from the lowest-privileged account in the product
+ * put the 5xx alarm into ALARM and hold it there, which is the alarm an
+ * operator relies on to notice a real fault.
+ *
+ * routes/documents.js and routes/extractions.js already refuse a malformed id
+ * at the router. This is the one router that did not.
+ */
+test('a malformed deal id is a 404 everywhere, and raises no server error', async () => {
+  const admin = await signIn('org_x', 'analyst@firmx.com');
+  await promote(seed.a.tenantId, 'analyst@firmx.com', 'admin');
+  const a = await signIn('org_x', 'analyst@firmx.com');
+
+  const notIds = [
+    'notauuid', '1', "' OR 1=1--", '%00', '../../etc/passwd', 'null', 'undefined',
+    '00000000-0000-0000-0000-00000000000',              // one digit short
+    '00000000-0000-0000-0000-0000000000000',            // one digit long
+    'ffffffff-ffff-ffff-ffff-fffffffffffg',             // not hex
+  ];
+
+  const errors = [];
+  const originalWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk, ...rest) => {
+    if (String(chunk).includes('"kind":"server_error"')) errors.push(String(chunk));
+    return originalWrite(chunk, ...rest);
+  };
+  try {
+    for (const id of notIds) {
+      const p = `/api/deals/${encodeURIComponent(id)}`;
+      for (const [method, body] of [
+        ['GET', undefined],
+        ['PUT', JSON.stringify({ name: 'x', payload: {} })],
+        ['DELETE', undefined],
+      ]) {
+        const r = await a.call(p, { method, body });
+        assert.equal(r.status, 404, `${method} ${p} answered ${r.status}`);
+        assert.deepEqual(await r.json(), { error: 'not_found' });
+      }
+    }
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+  assert.equal(errors.length, 0,
+    `a malformed id raised ${errors.length} server_error events: ${errors[0] || ''}`);
+  assert.ok(admin);
+});
+
+test('a well-formed id that names nothing is still a 404, and a real one still works', async () => {
+  const a = await signIn('org_x', 'analyst@firmx.com');
+  const missing = await a.call('/api/deals/11111111-2222-4333-8444-555555555555');
+  assert.equal(missing.status, 404);
+  // Upper case and mixed case are valid uuids and must not be refused.
+  const mine = await a.call(`/api/deals/${seed.a.dealId.toUpperCase()}`);
+  assert.equal(mine.status, 200);
+  assert.equal((await mine.json()).deal.id, seed.a.dealId);
+});
