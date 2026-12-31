@@ -1,5 +1,7 @@
 'use strict';
 
+const { SESSION_COOKIE_NAME } = require('./auth/cookieName');
+
 /**
  * Configuration, validated at startup.
  *
@@ -69,7 +71,7 @@ const config = {
     // Set it to the outgoing key, deploy, wait out one session lifetime, then
     // clear it. See docs/runbooks/secret-rotation.md.
     previousSigningSecret: process.env.SESSION_SIGNING_SECRET_PREVIOUS || null,
-    cookieName: 'cre_session',
+    cookieName: SESSION_COOKIE_NAME,
     // Eight hours: a working day, so an analyst is not re-authenticating
     // mid-model, and a shared machine does not stay logged in overnight.
     ttlMs: Number(process.env.SESSION_TTL_MS || 8 * 60 * 60 * 1000),
