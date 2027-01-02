@@ -60,7 +60,11 @@ export default function CashFlow({ deal }) {
   return (
     <div className="rows">
       <div className="bar">
-        <span className="lbl">Cash flow · {mode} · $000s</span>
+        {/* Was "Cash flow · annual · $000s": the screen's own name, which the
+            title bar now carries, and the mode, which the segmented control to
+            the right of it already shows and sets. The unit is the only part
+            of that line a reader could not get anywhere else. */}
+        <span className="lbl">Figures in $000s</span>
         <span className="spacer" />
         <span className="chip">Construction {Number.isFinite(C) ? `${C}mo` : NA}</span>
         <span className={`chip ${hasStab ? 'acc' : ''}`}>

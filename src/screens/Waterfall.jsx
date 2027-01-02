@@ -287,6 +287,7 @@ function StructureBand({
             className="inp"
             type="number"
             step="0.25"
+            aria-label="Preferred return (%)"
             value={asPercent(cfg.prefRate)}
             onChange={(e) => set({ prefRate: e.target.value === '' ? null : Number(e.target.value) / 100 })}
           />
@@ -302,6 +303,7 @@ function StructureBand({
               with a conversion the engine never performed. */}
           <select
             className="inp"
+            aria-label="Rate basis"
             disabled={!cfg.prefCompounding}
             value={cfg.prefRateBasis}
             onChange={(e) => set({ prefRateBasis: e.target.value })}
@@ -358,6 +360,7 @@ function StructureBand({
             className="inp"
             type="number"
             step="5"
+            aria-label="Catch-up to GP (%)"
             disabled={!cfg.catchUp.enabled}
             value={asPercent(cfg.catchUp.gpShare)}
             onChange={(e) => setCatchUp({ gpShare: e.target.value === '' ? null : Number(e.target.value) / 100 })}
@@ -393,6 +396,7 @@ function StructureBand({
                       className="inp"
                       type="number"
                       step="0.5"
+                      aria-label={`Tier ${i + 1} IRR hurdle (%)`}
                       value={asPercent(tier.irrHurdle)}
                       onChange={(e) =>
                         setTier(i, { irrHurdle: e.target.value === '' ? null : Number(e.target.value) / 100 })
@@ -406,6 +410,7 @@ function StructureBand({
                     className="inp"
                     type="number"
                     step="5"
+                    aria-label={`Tier ${i + 1} GP promote (%)`}
                     value={asPercent(tier.gpShare)}
                     onChange={(e) =>
                       setTier(i, { gpShare: e.target.value === '' ? null : Number(e.target.value) / 100 })

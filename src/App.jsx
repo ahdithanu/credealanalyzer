@@ -29,21 +29,42 @@ import LiveDocumentReview from './screens/LiveDocumentReview';
 import LoanWatchlist from './screens/LoanWatchlist';
 import { loadWatchlist, saveWatchlist } from './lib/watchlistStore';
 
+/**
+ * The rail, in four groups.
+ *
+ * `group` is not decoration: the rail is nine icons with no text, and nine
+ * undifferentiated icons is a list to be memorised rather than a structure to
+ * be read. The groups are the four things this product is used for — triage
+ * the portfolio, underwrite one deal, research the market and its comparables,
+ * and follow maturing loans that are not deals at all — and a hairline between
+ * them is the cheapest possible way to say so in 56px.
+ */
 const VIEWS = [
-  { key: 'pipeline', label: 'Pipeline',     Icon: List },
-  { key: 'model',    label: 'Deal Model',   Icon: Calculator },
-  { key: 'cashflow', label: 'Cash Flow',    Icon: Table },
-  { key: 'waterfall', label: 'Waterfall',   Icon: Split },
+  { key: 'pipeline', label: 'Pipeline',     Icon: List,        group: 'portfolio' },
+  { key: 'model',    label: 'Deal Model',   Icon: Calculator,  group: 'underwrite' },
+  { key: 'cashflow', label: 'Cash Flow',    Icon: Table,       group: 'underwrite' },
+  { key: 'waterfall', label: 'Waterfall',   Icon: Split,       group: 'underwrite' },
   // Shopping debt is a different task from underwriting one deal: several
   // quotes against one asset, with no winner column.
-  { key: 'debt',     label: 'Debt Options', Icon: Landmark },
-  { key: 'sensitivity', label: 'Sensitivity', Icon: TrendingUp },
-  { key: 'market',   label: 'Market Intel', Icon: Map },
-  { key: 'memo',     label: 'IC Memo',      Icon: FileText },
+  { key: 'debt',     label: 'Debt Options', Icon: Landmark,    group: 'underwrite' },
+  { key: 'sensitivity', label: 'Sensitivity', Icon: TrendingUp, group: 'underwrite' },
+  { key: 'market',   label: 'Market Intel', Icon: Map,         group: 'research' },
+  { key: 'memo',     label: 'IC Memo',      Icon: FileText,    group: 'research' },
   // Research, not underwriting. Last in the rail and reachable with no deal
   // selected, because an off-market lead has no deal to select.
-  { key: 'watchlist', label: 'Loan Watchlist', Icon: CalendarClock },
+  { key: 'watchlist', label: 'Loan Watchlist', Icon: CalendarClock, group: 'watch' },
 ];
+
+/**
+ * What to call the screen you are on.
+ *
+ * The rail carries no labels, and the title bar used to carry the DEAL name on
+ * every screen but the pipeline — so the deal was named twice (once as a
+ * heading, once in the selector beside it) and the screen was named nowhere.
+ * Cash Flow, Waterfall and Sensitivity had no text anywhere on them saying
+ * which screen they were.
+ */
+const VIEW_LABEL = Object.fromEntries(VIEWS.map((v) => [v.key, v.label]));
 
 /** Role decides the landing screen: analysts model, VPs triage. */
 const ROLES = {
@@ -319,6 +340,9 @@ export default function App({ documentReview = null } = {}) {
 
   const notices = statusNotices({ ...storageState, rejectedWaterfalls, unreadableDeals });
   const showDocuments = view === 'documents' && Boolean(documentReview || reviewTarget);
+  // Whether the title bar shows the deal selector, which decides where the
+  // deal's NAME is printed — see the context line below.
+  const dealSwitcher = deals.length > 1 && view !== 'pipeline' && view !== 'watchlist' && !showDocuments;
   // The watchlist is exempt from both deal gates: an off-market lead does not
   // require a deal entry, so the screen must open with an empty pipeline.
   const needsDeal = view !== 'pipeline' && view !== 'watchlist' && !showDocuments && !selected;
@@ -341,40 +365,66 @@ export default function App({ documentReview = null } = {}) {
 
   return (
     <div className="app">
-      <nav className="rail">
+      <nav className="rail" aria-label="Screens">
         <div className="rail-mark" title="CRE Deal Analyzer">CRE</div>
-        {VIEWS.map(({ key, label, Icon }) => (
-          <button
-            key={key}
-            className={`rail-btn ${view === key ? 'on' : ''}`}
-            title={label}
-            onClick={() => setView(key)}
-          >
-            <Icon size={16} />
-          </button>
+        {VIEWS.map(({ key, label, Icon, group }, i) => (
+          <React.Fragment key={key}>
+            {i > 0 && group !== VIEWS[i - 1].group && <span className="rail-div" />}
+            <button
+              className={`rail-btn ${view === key ? 'on' : ''}`}
+              title={label}
+              aria-label={label}
+              // The title attribute is a hover tooltip and nothing else: it is
+              // not announced reliably and never reaches a keyboard user, so
+              // the icon-only rail was unlabelled for anyone not using a mouse.
+              aria-current={view === key ? 'page' : undefined}
+              onClick={() => setView(key)}
+            >
+              <Icon size={16} />
+            </button>
+          </React.Fragment>
         ))}
         {(documentReview || reviewTarget) && (
           <button
             className={`rail-btn ${view === 'documents' ? 'on' : ''}`}
             title="Document review"
+            aria-label="Document review"
+            aria-current={view === 'documents' ? 'page' : undefined}
             onClick={() => setView('documents')}
           >
             <FileSearch size={16} />
           </button>
         )}
-        <span className="rail-sp" />
-        <button className="rail-btn" title="New deal" onClick={newDeal}><Plus size={16} /></button>
+        {/* The unlabelled ＋ that used to sit at the foot of the rail is gone.
+            It created a deal — the one item in this landmark that was not a
+            screen — and it duplicated the labelled "New deal" button in the
+            title bar, which is present at every width including a phone. The
+            action is unchanged; it now has exactly one control, and it says
+            what it does. */}
       </nav>
 
       <div className="main">
         <header className="topbar">
-          <h1>{view === 'pipeline' ? 'Pipeline' : showDocuments ? 'Document review' : selected?.name ?? 'Deal Model'}</h1>
-          {view !== 'pipeline' && selected && (
+          {/* The heading names the SCREEN. It used to name the deal, which the
+              selector two controls along already did, so the deal was stated
+              twice and the screen not at all — on a rail with no labels, Cash
+              Flow, Waterfall, Sensitivity and Debt Options carried no text
+              anywhere identifying themselves. The deal is the context line
+              under it, which is where context belongs. */}
+          <h1>{showDocuments ? 'Document review' : VIEW_LABEL[view] ?? 'Deal Model'}</h1>
+          {view !== 'pipeline' && view !== 'watchlist' && selected && (
             <span className="sub">
+              {/* The deal is named ONCE. With more than one deal in the
+                  pipeline the selector on the right carries the name and can
+                  be read as well as used; with one deal there is no selector,
+                  so the name belongs here. Printing it in both places is how
+                  the old header said "Houston Express Tunnel" twice, 1,100px
+                  apart, on every screen but the pipeline. */}
+              {dealSwitcher ? '' : `${selected.name} · `}
               {selected.location} · {propertyTypes[selected.propertyType]?.name} · {selected.program}
             </span>
           )}
-          {view !== 'pipeline' && selected && (
+          {view !== 'pipeline' && view !== 'watchlist' && selected && (
             <span className="chip">{selected.stage}</span>
           )}
           <span className="spacer" />
@@ -382,22 +432,26 @@ export default function App({ documentReview = null } = {}) {
             // Which firm's data is on screen, stated at all times. On a shared
             // machine, or for a consultant with access to two clients, "whose
             // pipeline am I looking at" must never be a guess.
-            <span className="chip" title={`Signed in as ${session.user?.email}`}>
-              {session.tenant?.name}
-              <button
-                type="button"
-                className="linkish"
-                onClick={session.signOut}
-                style={{ marginLeft: '8px' }}
-              >
+            //
+            // Sign out is no longer INSIDE that chip. A chip is a label; a
+            // label containing an underlined button that ends the session is
+            // two different things in one 22px box, and the button inherited
+            // the chip's 10.5px rather than any control size (rules 9, 10).
+            <>
+              <span className="chip" title={`Signed in as ${session.user?.email}`}>
+                {session.tenant?.name}
+              </span>
+              <button type="button" className="btn ghost sm" onClick={session.signOut}>
                 Sign out
               </button>
-            </span>
+            </>
           )}
-          {deals.length > 1 && view !== 'pipeline' && (
+          {dealSwitcher && (
             <select
               className="inp"
-              style={{ width: 'auto' }}
+              // Both selects were unnamed: a screen reader announced two
+              // combo boxes and nothing about what either chose.
+              aria-label="Deal"
               value={selected?.id ?? ''}
               onChange={(e) => setSelectedId(Number(e.target.value))}
             >
@@ -406,7 +460,7 @@ export default function App({ documentReview = null } = {}) {
           )}
           <select
             className="inp"
-            style={{ width: 'auto' }}
+            aria-label="Role"
             value={role}
             onChange={(e) => switchRole(e.target.value)}
           >

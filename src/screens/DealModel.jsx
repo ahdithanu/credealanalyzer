@@ -442,7 +442,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
       <SellerPosition debt={debtAssessment} lift={lift} units={deal.units} />
 
       {(leveredQ || unleveredQ) && (
-        <div className="dim2" style={{ fontSize: '10.5px', marginTop: '-6px' }}>{IRR_FOOTNOTE}</div>
+        <div className="dim2 footnote">{IRR_FOOTNOTE}</div>
       )}
 
       <div className="split fill" style={{ '--split': posture === 'grid' ? '1fr' : '1.55fr 1fr' }}>
@@ -701,7 +701,7 @@ function DebtSizing({ model, deal, sized }) {
           </tr>
         </tbody>
       </table>
-      <div className="dim2" style={{ fontSize: '10.5px', padding: '10px 10px 12px', lineHeight: 1.5 }}>
+      <div className="dim2 footnote" style={{ padding: 'var(--s-3)' }}>
         {sized
           ? sizing && sizing.honoured
             ? <>Sized to the smallest of the three tests. Equity is the residual — the {' '}
@@ -919,7 +919,10 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
     return (
       <div className="field">
         <label>{spec.label}</label>
-        <select className="inp" value={stored ?? ''} onChange={(e) => write(e.target.value)}>
+        {/* The visible label is a sibling, not a wrapper and with no `for`, so
+            nothing connects the two for a screen reader: it announced a bare
+            combo box. Same for the free-text and numeric fields below. */}
+        <select className="inp" aria-label={spec.label} value={stored ?? ''} onChange={(e) => write(e.target.value)}>
           {Object.entries(spec.options).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
         </select>
       </div>
@@ -964,7 +967,7 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
     return (
       <div className="field">
         <label>{spec.label}</label>
-        <input className="inp" value={stored ?? ''} onChange={(e) => write(e.target.value)} />
+        <input className="inp" aria-label={spec.label} value={stored ?? ''} onChange={(e) => write(e.target.value)} />
       </div>
     );
   }
@@ -985,6 +988,7 @@ function Field({ spec, deal, flagged, superseded, supersededValue = null, onSet 
       <input
         className={`inp ${flagged ? 'flag' : ''}`}
         type="number"
+        aria-label={spec.unit === 'rate' ? `${spec.label} (%)` : spec.unit && spec.unit !== '$' ? `${spec.label} (${spec.unit})` : spec.label}
         disabled={superseded}
         // Dimmed explicitly rather than left to the browser's disabled styling,
         // which is tuned for light chrome and washes out on this palette.

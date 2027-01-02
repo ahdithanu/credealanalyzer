@@ -46,9 +46,13 @@ export default function MarketIntelligence({ deal }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%', minHeight: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-        <span className="lbl">Market intelligence</span>
-        <select className="inp" style={{ width: 'auto' }} value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+      {/* The screen used to name itself here because the title bar named the
+          DEAL instead. The title bar names the screen now, so the duplicate
+          caption is gone, the off-scale 10px gap is back on the spacing scale
+          (rule 5) and the select sizes itself like every other control in a
+          toolbar rather than through an inline width. */}
+      <div className="row gap">
+        <select className="inp" aria-label="Property type" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
           {Object.entries(propertyTypes).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
         </select>
         <Seg
@@ -73,7 +77,11 @@ export default function MarketIntelligence({ deal }) {
         </Panel>
 
         <Panel title="Ranked markets" flush style={{ overflow: 'auto', minHeight: 0 }}>
-          <table className="grid">
+          {/* `.ranked` reserves the name column the width its two-factor
+              sub-label actually needs. At 200px "Median Income · Property Tax
+              Burden" wrapped and made four of nine rows 15px taller than the
+              rest, so the table scanned as three different row heights. */}
+          <table className="grid ranked">
             <thead>
               <tr>
                 <th>Market</th>
@@ -83,7 +91,10 @@ export default function MarketIntelligence({ deal }) {
                 <th className="r">Jobs</th>
                 <th className="r">Pipeline</th>
                 <th className="r">Tax</th>
-                <th className="r">Dist</th>
+                {/* The unit belongs in the header, once, not in 12 cells —
+                    "225 mi" wrapped onto two lines in a narrow column and made
+                    every row it appeared in taller than its neighbours. */}
+                <th className="r">Dist (mi)</th>
               </tr>
             </thead>
             <tbody>
@@ -149,7 +160,7 @@ function MarketRow({ row, subject, onClick, active }) {
       <td className="r num dim">{m.employmentGrowth.toFixed(1)}%</td>
       <td className="r num dim">{m.supplyPipeline.toFixed(1)}%</td>
       <td className="r num dim">{m.effectiveTaxRate.toFixed(2)}%</td>
-      <td className="r num dim2">{Number.isFinite(row.distance) ? `${Math.round(row.distance)} mi` : '—'}</td>
+      <td className="r num dim2">{Number.isFinite(row.distance) ? Math.round(row.distance) : '—'}</td>
     </tr>
   );
 }

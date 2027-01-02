@@ -146,22 +146,26 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
 
   return (
     <div className="rows">
-      {/* Portfolio line — small type, no oversized KPI tiles. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
+      {/* Portfolio line — small type, no oversized KPI tiles. On a phone this
+          wrapped into a run-on where the gap between a label and its own value
+          matched the gap between one pair and the next, so "WEIGHTED IRR 13.5%
+          DEALS 8" read as one four-part phrase (rule 6). `.portfolio` stacks
+          the pairs below 620px instead. */}
+      <div className="portfolio">
         <Stat k="Equity deployed" v={money(totalEquity)} note={equityCoverage} />
         <Stat k="Weighted IRR" v={pct(weightedIRR)} note={irrCoverage} />
         <Stat k="Deals" v={String(sorted.length)} />
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
+        <div className="stat bystage">
           <span className="lbl">By stage</span>
           {byStage.map(({ s, n }) => (
-            <span key={s} style={{ fontSize: '11.5px', color: 'var(--text-3)' }}>
-              {s} <span className="num" style={{ color: 'var(--text)' }}>{n}</span>
+            <span key={s} className="stage-n">
+              {s} <span className="num">{n}</span>
             </span>
           ))}
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+      <div className="row gap">
         {SAVED_VIEWS.map((v) => (
           <button
             key={v.key}
@@ -175,6 +179,7 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
         <input
           className="inp sm"
           style={{ width: '190px' }}
+          aria-label="Filter deals"
           placeholder="Filter deals…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -261,11 +266,13 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
         </table>
       </div>
 
+      {/* Footnotes are prose and take the prose measure: at 1440 these ran to
+          1,352px, about 200 characters a line. */}
       {sorted.some((r) => r.irrQ) && (
-        <div className="dim2" style={{ fontSize: '10.5px' }}>{IRR_FOOTNOTE}</div>
+        <div className="dim2 footnote">{IRR_FOOTNOTE}</div>
       )}
       {sorted.some((r) => r.box) && (
-        <div className="dim2" style={{ fontSize: '10.5px' }}>{BUY_BOX_FOOTNOTE}</div>
+        <div className="dim2 footnote">{BUY_BOX_FOOTNOTE}</div>
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '11px', color: 'var(--text-4)', flexWrap: 'wrap' }}>
@@ -423,10 +430,10 @@ export function BuyBoxDetail({ screen }) {
 // over part of the portfolio, and the reader has no way to tell which.
 function Stat({ k, v, note }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+    <div className="stat">
       <span className="lbl">{k}</span>
-      <span className="num" style={{ fontSize: '15px', fontWeight: 500 }}>{v}</span>
-      {note ? <span className="lbl" style={{ fontSize: '11px' }}>({note})</span> : null}
+      <span className="num">{v}</span>
+      {note ? <span className="lbl cover">({note})</span> : null}
     </div>
   );
 }

@@ -52,7 +52,8 @@ export default function ICMemo({ deal }) {
 
       <div className="memo-body">
         <div className="bar tight no-print memo-bar">
-          <span className="lbl">IC memo</span>
+          {/* The screen's name is in the title bar; this bar is for what the
+              memo IS — its length and whether it screens. */}
           <span className="chip">{memo.meta.pageCount} pages</span>
           {/* A PASS only when tests actually ran and none of them failed.
               screeningVerdict() returns NO failedCount at all on an incomplete
@@ -124,7 +125,9 @@ function Sheet({ page, meta }) {
         </div>
         <div className="doc-conf">
           Confidential
-          <div style={{ color: '#8a8a94', letterSpacing: 0, textTransform: 'none', marginTop: '2px' }}>
+          {/* #8a8a94 is 3.4:1 on the memo's paper — under AA. #5c5c66 is the
+              sheet's own tertiary grey and clears it at 6.5:1. */}
+          <div style={{ color: '#5c5c66', letterSpacing: 0, textTransform: 'none', marginTop: '2px' }}>
             {meta.date.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}
           </div>
         </div>

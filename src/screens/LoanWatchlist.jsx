@@ -248,92 +248,132 @@ export default function LoanWatchlist({
       </Panel>
 
       <Panel title="Filters">
-        <div className="row gap wrap">
-          <button
-            type="button"
-            className={`btn ${preset === 'ohio' ? 'on' : ''}`}
-            onClick={applyPreset}
-            title={OHIO_PILOT.label}
-          >
-            {OHIO_PILOT.label}
-          </button>
-          <span className="spacer" />
-          <label>
-            <input
-              type="checkbox"
-              checked={filters.includeInactive}
-              onChange={(e) => setFilters((f) => ({ ...f, includeInactive: e.target.checked }))}
-            />
-            {' '}Show released and replaced
-          </label>
-        </div>
+        {/* Five captioned groups instead of four unlabelled rows of pills and
+            a stack of full-width inputs. Every control here filters the table
+            below; what it filters BY is now written above it. */}
+        <div className="stack">
+          <div className="fgroup">
+            <span className="lbl">Preset</span>
+            <div className="row gap">
+              <button
+                type="button"
+                className={`btn ${preset === 'ohio' ? 'on' : ''}`}
+                onClick={applyPreset}
+                aria-pressed={preset === 'ohio'}
+                title={OHIO_PILOT.label}
+              >
+                {OHIO_PILOT.label}
+              </button>
+            </div>
+          </div>
 
-        <div className="row gap wrap">
-          {BUCKET_ORDER.map((b) => (
-            <button
-              key={b}
-              type="button"
-              className={`btn ${filters.buckets.includes(b) ? 'on' : ''}`}
-              onClick={() => toggle('buckets', b)}
-            >
-              {BUCKET_LABEL[b]} ({counts[b]})
-            </button>
-          ))}
-        </div>
+          <div className="fgroup">
+            <span className="lbl">Maturity window</span>
+            <div className="row gap">
+              {BUCKET_ORDER.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  className={`btn ${filters.buckets.includes(b) ? 'on' : ''}`}
+                  aria-pressed={filters.buckets.includes(b)}
+                  onClick={() => toggle('buckets', b)}
+                >
+                  {BUCKET_LABEL[b]} ({counts[b]})
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <div className="row gap wrap">
-          {[EVIDENCE.DOCUMENTED, EVIDENCE.UNCONFIRMED, EVIDENCE.NONE].map((e) => (
-            <button
-              key={e}
-              type="button"
-              className={`btn ${filters.evidence.includes(e) ? 'on' : ''}`}
-              onClick={() => toggle('evidence', e)}
-            >
-              {EVIDENCE_LABEL[e]}
-            </button>
-          ))}
-        </div>
+          <div className="fgroup">
+            <span className="lbl">Evidence</span>
+            <div className="row gap">
+              {[EVIDENCE.DOCUMENTED, EVIDENCE.UNCONFIRMED, EVIDENCE.NONE].map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  className={`btn ${filters.evidence.includes(e) ? 'on' : ''}`}
+                  aria-pressed={filters.evidence.includes(e)}
+                  onClick={() => toggle('evidence', e)}
+                >
+                  {EVIDENCE_LABEL[e]}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <div className="row gap wrap">
-          <label htmlFor="wl-state">State</label>
-          <select
-            className="inp"
-            id="wl-state"
-            value={filters.states[0] ?? ''}
-            onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, states: e.target.value ? [e.target.value] : [] })); }}
-          >
-            <option value="">Any</option>
-            {states.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <div className="fgroup">
+            <span className="lbl">Location &amp; size</span>
+            <div className="row gap">
+              <span className="field">
+                <label htmlFor="wl-state">State</label>
+                <select
+                  className="inp"
+                  id="wl-state"
+                  value={filters.states[0] ?? ''}
+                  onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, states: e.target.value ? [e.target.value] : [] })); }}
+                >
+                  <option value="">Any</option>
+                  {states.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </span>
 
-          <label htmlFor="wl-county">County</label>
-          <select
-            className="inp"
-            id="wl-county"
-            value={filters.counties[0] ?? ''}
-            onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, counties: e.target.value ? [e.target.value] : [] })); }}
-          >
-            <option value="">Any</option>
-            {counties.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+              <span className="field wide">
+                <label htmlFor="wl-county">County</label>
+                <select
+                  className="inp"
+                  id="wl-county"
+                  value={filters.counties[0] ?? ''}
+                  onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, counties: e.target.value ? [e.target.value] : [] })); }}
+                >
+                  <option value="">Any</option>
+                  {counties.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </span>
 
-          <label htmlFor="wl-min">Units</label>
-          <input
-            className="inp"
-            id="wl-min"
-            type="number"
-            placeholder="min"
-            value={filters.minUnits ?? ''}
-            onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, minUnits: e.target.value === '' ? null : Number(e.target.value) })); }}
-          />
-          <input
-            className="inp"
-            id="wl-max"
-            type="number"
-            placeholder="max"
-            value={filters.maxUnits ?? ''}
-            onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, maxUnits: e.target.value === '' ? null : Number(e.target.value) })); }}
-          />
+              {/* One caption over both boxes. The second input had no label at
+                  all — a screen reader announced an unnamed number field and a
+                  sighted user read "max" from a placeholder that disappears the
+                  moment anything is typed into it. */}
+              <span className="field">
+                <label htmlFor="wl-min">Units</label>
+                <span className="pair">
+                  <input
+                    className="inp"
+                    id="wl-min"
+                    type="number"
+                    min="0"
+                    placeholder="min"
+                    aria-label="Minimum units"
+                    value={filters.minUnits ?? ''}
+                    onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, minUnits: e.target.value === '' ? null : Number(e.target.value) })); }}
+                  />
+                  <span className="to">to</span>
+                  <input
+                    className="inp"
+                    id="wl-max"
+                    type="number"
+                    min="0"
+                    placeholder="max"
+                    aria-label="Maximum units"
+                    value={filters.maxUnits ?? ''}
+                    onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, maxUnits: e.target.value === '' ? null : Number(e.target.value) })); }}
+                  />
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div className="fgroup">
+            <span className="lbl">Include</span>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={filters.includeInactive}
+                onChange={(e) => setFilters((f) => ({ ...f, includeInactive: e.target.checked }))}
+              />
+              Released and replaced loans
+            </label>
+          </div>
         </div>
       </Panel>
 
@@ -497,7 +537,8 @@ export default function LoanWatchlist({
       )}
 
       <Panel title="Import CSV">
-        <div className="row gap wrap">
+        <div className="stack">
+        <div className="row gap">
           <input className="inp" type="file" accept=".csv,text/csv" aria-label="Import a watchlist CSV" onChange={onFile} />
         </div>
         <label className="field">
@@ -551,6 +592,7 @@ export default function LoanWatchlist({
             {!report.issues.length && !report.conflicts.length && <p>No problems found.</p>}
           </div>
         )}
+        </div>
       </Panel>
     </div>
   );

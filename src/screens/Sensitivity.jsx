@@ -90,7 +90,7 @@ export default function Sensitivity({ deal }) {
             </tbody>
           </table>
           {scenarioQualified && (
-            <div className="dim2" style={{ fontSize: '10.5px', padding: '8px 10px 10px', lineHeight: 1.45 }}>
+            <div className="dim2 footnote" style={{ padding: 'var(--s-2) var(--s-3) var(--s-3)' }}>
               {IRR_FOOTNOTE}
             </div>
           )}
@@ -115,21 +115,31 @@ export default function Sensitivity({ deal }) {
       {/* Exhibit rail. */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0, overflow: 'auto' }}>
         <Panel
-          title="Sensitivity"
+          // Was "Sensitivity", which is the screen's name and is now in the
+          // title bar. This panel is one specific exhibit on that screen.
+          title="Two-variable grid"
           right={
             <div className="bar tight">
-              <select className="inp" style={{ height: '24px', width: 'auto', fontSize: '11px' }} value={metric} onChange={(e) => setMetric(e.target.value)}>
+              {/* 24px and 11px by hand were the compact control tier spelled
+                  out; `.inp.sm` is that tier, and `.bar` already sizes a
+                  control to its content. */}
+              <select className="inp sm" aria-label="Metric" value={metric} onChange={(e) => setMetric(e.target.value)}>
                 {Object.entries(METRICS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
             </div>
           }
         >
           <div className="bar tight" style={{ marginBottom: '12px' }}>
-            <select className="inp" style={{ height: '24px', fontSize: '11px' }} value={yVar} onChange={(e) => setYVar(e.target.value)}>
-              {Object.entries(VARIABLES).map(([k, v]) => <option key={k} value={k}>rows: {v.label}</option>)}
+            <select className="inp sm" aria-label="Grid rows" value={yVar} onChange={(e) => setYVar(e.target.value)}>
+              {/* The axis values are bare numbers — 6.30, 6.55 — while the
+                  cells carry a % of their own, so the axes stated no unit at
+                  all and "6.30" could be read as a rate, a multiple or a year.
+                  The unit is named once here, on the control that names the
+                  axis, rather than repeated down five header cells. */}
+              {Object.entries(VARIABLES).map(([k, v]) => <option key={k} value={k}>rows: {v.label} ({v.unit})</option>)}
             </select>
-            <select className="inp" style={{ height: '24px', fontSize: '11px' }} value={xVar} onChange={(e) => setXVar(e.target.value)}>
-              {Object.entries(VARIABLES).map(([k, v]) => <option key={k} value={k}>cols: {v.label}</option>)}
+            <select className="inp sm" aria-label="Grid columns" value={xVar} onChange={(e) => setXVar(e.target.value)}>
+              {Object.entries(VARIABLES).map(([k, v]) => <option key={k} value={k}>cols: {v.label} ({v.unit})</option>)}
             </select>
           </div>
           <table className="grid" style={{ fontSize: '11px' }}>
@@ -153,7 +163,7 @@ export default function Sensitivity({ deal }) {
             </tbody>
           </table>
           {gridQ && (
-            <div className="dim2" style={{ fontSize: '10.5px', marginTop: '8px', lineHeight: 1.45 }}>
+            <div className="dim2 footnote" style={{ marginTop: 'var(--s-2)' }}>
               Base case: {gridQ.text} Cells here are solved the same way and are not
               individually tested for uniqueness.
             </div>
