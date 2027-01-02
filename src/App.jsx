@@ -66,6 +66,19 @@ const VIEWS = [
  */
 const VIEW_LABEL = Object.fromEntries(VIEWS.map((v) => [v.key, v.label]));
 
+/**
+ * What each rail group is called once there is room to write it down.
+ *
+ * Only the groups that hold more than one screen get a caption. "Watchlist"
+ * over a lone "Loan Watchlist", or "Portfolio" over a lone "Pipeline", is a
+ * heading that says what the item below it already says — the separator does
+ * the grouping on its own there.
+ */
+const GROUP_LABEL = {
+  underwrite: 'Underwriting',
+  research: 'Research',
+};
+
 /** Role decides the landing screen: analysts model, VPs triage. */
 const ROLES = {
   analyst: { label: 'Rivera · Analyst', landing: 'model' },
@@ -365,22 +378,43 @@ export default function App({ documentReview = null } = {}) {
 
   return (
     <div className="app">
+      {/* The rail carries TEXT. It was nine unlabelled icons with a `title`
+          tooltip, which is a thing you learn once and then recall — fine for
+          someone in here every day, useless for the analyst who opens
+          Waterfall twice a quarter, and absent entirely for anyone not using a
+          mouse. The product's own brief puts "icon-only actions without
+          labels" on its avoid list.
+
+          The labels cost 116px of content width, so they are spent only where
+          there is width to spend: below 1025px the rail collapses back to the
+          56px icon column it was, with the group captions falling back to the
+          hairlines. Same markup, same destinations, same order, both ways. */}
       <nav className="rail" aria-label="Screens">
-        <div className="rail-mark" title="CRE Deal Analyzer">CRE</div>
+        <div className="rail-mark">
+          <span className="rail-badge">CRE</span>
+          <span className="rail-name">Deal Analyzer</span>
+        </div>
         {VIEWS.map(({ key, label, Icon, group }, i) => (
           <React.Fragment key={key}>
-            {i > 0 && group !== VIEWS[i - 1].group && <span className="rail-div" />}
+            {(i === 0 || group !== VIEWS[i - 1].group) && (
+              <>
+                <span className="rail-div" />
+                {GROUP_LABEL[group] && <span className="rail-cap">{GROUP_LABEL[group]}</span>}
+              </>
+            )}
             <button
               className={`rail-btn ${view === key ? 'on' : ''}`}
+              // `title` stays for the collapsed rail, where the label is
+              // hidden and the tooltip is the only thing a hover gives you.
               title={label}
               aria-label={label}
-              // The title attribute is a hover tooltip and nothing else: it is
-              // not announced reliably and never reaches a keyboard user, so
-              // the icon-only rail was unlabelled for anyone not using a mouse.
               aria-current={view === key ? 'page' : undefined}
               onClick={() => setView(key)}
             >
               <Icon size={16} />
+              {/* aria-hidden: the button already has its accessible name from
+                  aria-label, and this would otherwise be announced twice. */}
+              <span className="rail-txt" aria-hidden="true">{label}</span>
             </button>
           </React.Fragment>
         ))}
@@ -393,6 +427,7 @@ export default function App({ documentReview = null } = {}) {
             onClick={() => setView('documents')}
           >
             <FileSearch size={16} />
+            <span className="rail-txt" aria-hidden="true">Document review</span>
           </button>
         )}
         {/* The unlabelled ＋ that used to sit at the foot of the rail is gone.

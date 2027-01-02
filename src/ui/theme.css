@@ -133,41 +133,69 @@ body {
 
 .app { display: flex; height: 100vh; overflow: hidden; }
 
+/* THE RAIL, expanded.
+
+   172px: the widest label is "Document review" at 12px, which needs about
+   100px, plus a 16px icon, an 8px gap and 12px of padding each side. Wide
+   enough for the words and nothing over. It collapses to the 56px icon column
+   below 1025px — see the breakpoint blocks near the foot of this file — so the
+   labels are paid for only out of width the content does not need. */
 .rail {
-  width: 56px; flex: none;
+  width: 172px; flex: none;
   border-right: 1px solid var(--line);
   background: var(--bg-raised);
-  display: flex; flex-direction: column; align-items: center;
-  padding: 12px 0; gap: 4px;
+  display: flex; flex-direction: column; align-items: stretch;
+  padding: var(--s-3) var(--s-2); gap: 1px;
 }
 .rail-mark {
-  width: 30px; height: 30px; margin-bottom: 12px;
+  display: flex; align-items: center; gap: var(--s-2);
+  padding: 0 var(--s-1); margin-bottom: var(--s-3);
+}
+.rail-badge {
+  width: 30px; height: 30px; flex: none;
   display: grid; place-items: center;
   border-radius: var(--r-sm);
   background: var(--accent-deep); color: var(--accent-bright);
   font-size: 9.5px; font-weight: 700; letter-spacing: 0.01em;
 }
+/* The product already had a name — it lived in a `title` attribute on the
+   badge, where only a hover found it. */
+.rail-name { font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+
 .rail-btn {
-  width: 36px; height: 34px; display: grid; place-items: center;
-  border: 0; background: none; color: var(--text-4);
+  display: flex; align-items: center; gap: var(--s-2);
+  width: 100%; height: 30px; padding: 0 var(--s-2);
+  border: 0; background: none; color: var(--text-3);
   border-radius: var(--r-sm); cursor: pointer; position: relative;
+  font: inherit; font-size: 12px; text-align: left;
 }
-.rail-btn:hover { color: var(--text-2); background: var(--surface); }
+.rail-btn svg { flex: none; }
+.rail-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-btn:hover { color: var(--text); background: var(--surface); }
 .rail-btn.on { color: var(--accent-bright); background: var(--accent-wash); }
+/* RULE 21: the active item is never colour alone. The bar on the leading edge
+   is the second channel, and it survives a colour-blind reader and a bad
+   screen both. */
 .rail-btn.on::before {
-  content: ''; position: absolute; left: -10px; top: 7px; bottom: 7px;
+  content: ''; position: absolute; left: calc(var(--s-2) * -1); top: 5px; bottom: 5px;
   width: 2px; background: var(--accent); border-radius: 0 2px 2px 0;
 }
-/* RULE 11, at the only depth a 56px rail has. Nine icons in an unbroken column
-   are a list to be memorised; three hairlines turn them into portfolio /
-   underwriting / research / watchlist, which is what the product actually
-   does. Deliberately 24px rather than the full 56: a rule that touches both
-   edges reads as the end of the rail, not as a seam inside it. */
+/* RULE 11. Nine destinations in an unbroken column are a list to be
+   memorised; four captions make them portfolio / underwriting / research /
+   watchlist, which is what the product is actually used for. The hairline
+   above each caption is what the collapsed rail keeps when the words go. */
+.rail-cap {
+  font-size: 9px; font-weight: 600; letter-spacing: 0.09em;
+  text-transform: uppercase; color: var(--text-4);
+  padding: 0 var(--s-2); margin-bottom: 2px;
+}
 .rail-div {
-  width: 24px; height: 1px; flex: none;
-  margin: var(--s-1) 0;
+  height: 1px; flex: none;
+  margin: var(--s-3) var(--s-2) var(--s-2);
   background: var(--line);
 }
+/* Nothing above the first group — the wordmark is already the separator. */
+.rail-mark + .rail-div { display: none; }
 .rail-sp { flex: 1; }
 
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -248,7 +276,17 @@ body {
 .btn.ghost { background: none; }
 .btn.on { border-color: var(--accent-dim); color: var(--accent-bright); background: var(--accent-wash); }
 
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+/* `max-width` + `overflow-x` so a long segmented control — the pipeline's six
+   saved views — scrolls inside itself on a narrow screen instead of pushing
+   the page sideways. A segmented control cannot wrap: its dividers only read
+   as dividers while the row is continuous. */
+.seg {
+  display: inline-flex; max-width: 100%;
+  overflow-x: auto; overflow-y: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  scrollbar-width: none;
+}
+.seg::-webkit-scrollbar { display: none; }
 /* RULE 9. The segmented control carries its own 1px border, so buttons at the
    full control height made the whole component 30px in a row of 28px buttons —
    two pixels taller and one pixel higher than everything beside it, on the
@@ -256,6 +294,7 @@ body {
    height, not added to it. */
 .seg button {
   height: calc(var(--h-control) - 2px); padding: 0 var(--s-3); border: 0; background: none;
+  flex: none; white-space: nowrap;
   color: var(--text-3); font: inherit; font-size: 11.5px; cursor: pointer;
 }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -935,6 +974,20 @@ table.grid.wide td, table.grid.wide td .sub { white-space: nowrap; }
   .panel-bd { overflow-x: auto; }
   .topbar h1 { flex: none; }
   .content { padding: var(--s-3); }
+}
+
+/* THE RAIL, collapsed. Below 1025px the content needs the 116px more than the
+   reader needs the words: a 1024px viewport gives the Deal Model two panes of
+   426px with a labelled rail and 484px without. Back to the icon column, with
+   `title` and `aria-label` carrying the name and the hairlines carrying the
+   groups. */
+@media (max-width: 1024px) {
+  .rail { width: 56px; align-items: center; padding: var(--s-3) 0; gap: var(--s-1); }
+  .rail-name, .rail-txt, .rail-cap { display: none; }
+  .rail-mark { margin-bottom: var(--s-3); padding: 0; }
+  .rail-btn { width: 36px; height: 34px; padding: 0; justify-content: center; }
+  .rail-btn.on::before { left: -10px; top: 7px; bottom: 7px; }
+  .rail-div { width: 24px; margin: var(--s-1) 0; }
 }
 
 /* A dense table narrower than its content scrolls sideways, and the moment it

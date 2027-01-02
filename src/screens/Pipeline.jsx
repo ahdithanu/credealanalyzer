@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Sparkline } from '../ui/components';
+import { Seg, Sparkline } from '../ui/components';
 import { money, pct, mult, num, NA } from '../lib/format';
 import { DEAL_STAGES } from '../lib/sampleDeals';
 import { propertyTypes } from '../lib/propertyTypes';
@@ -165,19 +165,23 @@ export default function Pipeline({ deals, onOpen, onExport, onImportDeal = null 
         </div>
       </div>
 
+      {/* Saved views are one choice out of six, which is what a segmented
+          control is for and what every other single-choice in this product
+          already uses — Form/Grid, Annual/Monthly, the market radius. Six
+          loose pills with an `on` state said the same thing in a weaker way:
+          nothing in the shape told you they were exclusive, and the selected
+          one differed from the rest only by colour. The filter box alongside
+          moves off the compact tier onto the standard one so the row shares a
+          single control height (rule 9). */}
       <div className="row gap">
-        {SAVED_VIEWS.map((v) => (
-          <button
-            key={v.key}
-            className={`btn ghost sm ${v.key === view ? 'on' : ''}`}
-            onClick={() => setView(v.key)}
-          >
-            {v.label}
-          </button>
-        ))}
+        <Seg
+          options={SAVED_VIEWS.map((v) => ({ value: v.key, label: v.label }))}
+          value={view}
+          onChange={setView}
+        />
         <span className="spacer" />
         <input
-          className="inp sm"
+          className="inp"
           style={{ width: '190px' }}
           aria-label="Filter deals"
           placeholder="Filter deals…"
