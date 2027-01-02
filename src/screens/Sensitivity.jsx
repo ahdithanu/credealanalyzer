@@ -60,7 +60,7 @@ export default function Sensitivity({ deal }) {
   const hi = Math.max(...all);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1.15fr 1fr', gap: '12px', height: '100%', minHeight: 0 }}>
+    <div className="split sens">
       {/* Scenario columns carry the screen, per wireframe 1l. */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
         <Panel title="Scenarios" right={<span className="dim" style={{ fontSize: '11px' }}>target {pct(TARGET_IRR, 0)} levered IRR</span>} flush>

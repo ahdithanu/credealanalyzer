@@ -24,11 +24,8 @@ export default function ICMemo({ deal }) {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100%', minHeight: 0 }}>
-      <aside
-        className="memo-outline no-print"
-        style={{ width: '188px', flex: 'none', borderRight: '1px solid var(--line)', padding: '14px 12px', overflow: 'auto' }}
-      >
+    <div className="memo-layout">
+      <aside className="memo-outline no-print">
         <div className="lbl" style={{ marginBottom: '10px' }}>Sections</div>
         {memo.pages.map((p) => (
           <button
@@ -54,7 +51,7 @@ export default function ICMemo({ deal }) {
       </aside>
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
-        <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
+        <div className="no-print" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--s-2)', padding: 'var(--s-2) var(--s-4)', borderBottom: '1px solid var(--line)' }}>
           <span className="lbl">IC memo</span>
           <span className="chip">{memo.meta.pageCount} pages</span>
           {/* A PASS only when tests actually ran and none of them failed.

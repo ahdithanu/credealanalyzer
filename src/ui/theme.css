@@ -1,6 +1,6 @@
 /* Nocturne — tokens transcribed from the design system shipped with the
    wireframes (_ds/nocturne/styles.css). Dark, near-neutral blue-grey ground;
-   the accent is used as a line and a glow, never as a flood. */
+   the accent is used as a line, never as a flood or a glow. */
 
 /* Self-hosted, deliberately. These were loaded from fonts.googleapis.com,
    which sends every visitor's IP address to Google on every page load — the
@@ -28,7 +28,10 @@
   --text:          #e9e9ed;
   --text-2:        #b2b6ca;
   --text-3:        #9397ab;
-  --text-4:        #75798c;
+  /* Was #75798c: 3.84:1 on a panel, under WCAG AA's 4.5:1, and this is the
+     colour of every table header, metric label and footnote in the product.
+     #8a8ea3 clears 4.5:1 on every surface it sits on. */
+  --text-4:        #8a8ea3;
 
   --line:          rgba(233, 233, 237, 0.16);
   --line-strong:   rgba(233, 233, 237, 0.28);
@@ -39,7 +42,9 @@
   --accent-dim:    #5d5294;
   --accent-deep:   #423a6a;
   --accent-wash:   rgba(145, 132, 217, 0.12);
-  --glow:          0 0 0 1px var(--accent-deep), 0 0 22px rgba(145, 132, 217, 0.18);
+  /* A keyboard focus ring, not a glow: visible on every surface, and the one
+     place the bright accent is allowed to draw a full outline. */
+  --focus:         0 0 0 2px var(--accent-bright);
 
   --pos:           #5bbd8b;
   --pos-wash:      rgba(91, 189, 139, 0.12);
@@ -50,6 +55,32 @@
 
   --r-sm: 4px;
   --r-md: 8px;
+
+  /* One spacing scale. Every gap, padding and margin in the shell and the
+     shared components is a step on it, so two panels never sit 12px and 14px
+     apart for no reason. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+
+  /* One type scale: caption, small, body, emphasis, figure. */
+  --fs-xs: 10.5px;
+  --fs-sm: 11.5px;
+  --fs-md: 12.5px;
+  --fs-lg: 14px;
+  --fs-xl: 18px;
+
+  /* The sign-in styles were written against names this file never defined
+     (--panel, --fg, --fg-dim), so the card rendered with no background and
+     inherited text colours. Defined here as aliases rather than by rewriting
+     every sign-in rule. */
+  --panel:   var(--surface);
+  --panel-2: var(--surface-2);
+  --fg:      var(--text);
+  --fg-dim:  var(--text-3);
 
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   /* 'Inter Variable' is the family @fontsource-variable ships; bare `Inter`
@@ -82,6 +113,14 @@ body {
 
 .mono { font-family: var(--mono); }
 
+/* Keyboard focus, everywhere. Nothing in this file drew one for a button, so a
+   keyboard user tabbing through the rail, the filters or the tier editor could
+   not see where they were. :focus-visible keeps it off mouse clicks. */
+:focus-visible { outline: none; box-shadow: var(--focus); }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: none; box-shadow: var(--focus);
+}
+
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: var(--sunken); }
 ::-webkit-scrollbar-thumb { background: #2c2f3f; border-radius: 5px; border: 2px solid var(--sunken); }
@@ -111,32 +150,42 @@ body {
   border-radius: var(--r-sm); cursor: pointer; position: relative;
 }
 .rail-btn:hover { color: var(--text-2); background: var(--surface); }
-.rail-btn.on { color: var(--accent-bright); background: var(--accent-wash); }
+.rail-btn.on { color: var(--accent-bright); background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent-deep); }
 .rail-btn.on::before {
   content: ''; position: absolute; left: -10px; top: 7px; bottom: 7px;
   width: 2px; background: var(--accent); border-radius: 0 2px 2px 0;
 }
 .rail-sp { flex: 1; }
+/* A hairline between groups of screens: portfolio, underwriting, committee,
+   research. It groups without adding labels the 56px rail has no room for. */
+.rail-div { width: 20px; height: 1px; background: var(--line); margin: var(--s-1) 0; flex: none; }
 
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
 .topbar {
-  height: 52px; flex: none; padding: 0 18px;
+  min-height: 52px; flex: none; padding: var(--s-2) var(--s-5);
   border-bottom: 1px solid var(--line);
   background: var(--bg-raised);
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-4);
 }
-.topbar h1 { margin: 0; font-size: 14px; font-weight: 550; letter-spacing: -0.01em; }
-.topbar .sub { font-size: 11.5px; color: var(--text-3); }
+/* Title block: what you are looking at. Shrinks and truncates before it ever
+   pushes the controls off the edge. */
+.topbar-title { display: flex; align-items: center; gap: var(--s-3); min-width: 0; flex: 1 1 280px; }
+.topbar h1 { margin: 0; font-size: var(--fs-lg); font-weight: 550; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+.topbar .sub { font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Context (tenant, deal, role) then actions, primary last so it sits at the
+   right edge where the eye ends. Wraps to its own row on a narrow window. */
+.topbar-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin-left: auto; }
+.inp.compact { width: auto; max-width: 220px; height: 28px; font-size: var(--fs-sm); }
 .spacer { flex: 1; }
 
-.content { flex: 1; overflow: auto; padding: 18px; }
+.content { flex: 1; overflow: auto; padding: var(--s-5); }
 .content.flush { padding: 0; }
 
 /* ── type ─────────────────────────────────────────────────────────────── */
 
 .lbl {
-  font-size: 10px; font-weight: 600; letter-spacing: 0.09em;
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.09em;
   text-transform: uppercase; color: var(--text-4);
 }
 .dim  { color: var(--text-3); }
@@ -154,10 +203,10 @@ body {
   border-radius: var(--r-md);
 }
 .panel-hd {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3);
+  min-height: 44px; padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--line);
 }
-.panel-bd { padding: 14px; }
+.panel-bd { padding: var(--s-4); }
 
 .chip {
   display: inline-flex; align-items: center; gap: 5px;
@@ -197,7 +246,7 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; font-siz
 table.grid th {
   position: sticky; top: 0; z-index: 2;
   background: var(--bg-raised);
-  text-align: left; font-size: 10px; font-weight: 600;
+  text-align: left; font-size: var(--fs-xs); font-weight: 600;
   letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-4);
   padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
 }
@@ -231,7 +280,8 @@ table.grid .sub.warnc { color: var(--warn); }
   border: 1px solid var(--line); border-radius: var(--r-sm);
   font: inherit; font-size: 12px; font-variant-numeric: tabular-nums;
 }
-.inp:focus { outline: none; border-color: var(--accent-dim); box-shadow: var(--glow); }
+.inp:focus { outline: none; border-color: var(--accent); }
+.inp:focus-visible { box-shadow: var(--focus); }
 .inp.flag  { border-color: rgba(224,115,111,.5); }
 select.inp { cursor: pointer; }
 .field .note { font-size: 10px; color: var(--text-4); }
@@ -239,20 +289,27 @@ select.inp { cursor: pointer; }
 
 /* ── metric strip ─────────────────────────────────────────────────────── */
 
-.strip { display: flex; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+/* A grid, not a flex row: on a narrow window the tiles wrap to a second row
+   instead of shrinking until every value reads "2." — which is what the flex
+   row did at phone width. Dividers are drawn as inset shadows so a tile that
+   wraps to the start of a row has no stray left border, and the outer edge
+   clips the ones that would double the frame. */
+.strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden;
+}
 /* Every line in a tile is nowrap, and the strip clips — so on a narrow window a
    long note ran under the next tile's border and was cut mid-glyph with nothing
    to say it had been. Truncation is now marked (the tile carries the full text
    as a tooltip), and the tile clips its own overflow so it can never bleed into
    its neighbour. */
-.strip .m { flex: 1; padding: 9px 13px; min-width: 0; overflow: hidden; }
-.strip .m + .m { border-left: 1px solid var(--line); }
+.strip .m { padding: var(--s-3) var(--s-4); min-width: 0; overflow: hidden; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
 .strip .m .k,
 .strip .m .v,
 .strip .m .n { overflow: hidden; text-overflow: ellipsis; }
-.strip .m .k { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-4); white-space: nowrap; }
-.strip .m .v { font-size: 17px; font-weight: 500; letter-spacing: -0.02em; margin-top: 3px; white-space: nowrap; }
-.strip .m .n { font-size: 10px; color: var(--text-4); margin-top: 2px; white-space: nowrap; }
+.strip .m .k { font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-4); white-space: nowrap; }
+.strip .m .v { font-size: var(--fs-xl); font-weight: 500; letter-spacing: -0.02em; margin-top: var(--s-1); white-space: nowrap; }
+.strip .m .n { font-size: var(--fs-xs); color: var(--text-4); margin-top: 2px; white-space: nowrap; }
 
 /* ── flags ────────────────────────────────────────────────────────────── */
 
@@ -270,11 +327,11 @@ select.inp { cursor: pointer; }
 .bar-track { height: 5px; background: var(--sunken); border-radius: 3px; overflow: hidden; }
 .bar-fill  { height: 100%; background: var(--accent); }
 
-.empty { padding: 56px 20px; text-align: center; color: var(--text-4); font-size: 12.5px; }
+.empty { padding: 56px var(--s-5); text-align: center; color: var(--text-3); font-size: var(--fs-md); }
 
 .notice {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 18px; font-size: 12px;
+  display: flex; align-items: center; gap: var(--s-2);
+  padding: var(--s-2) var(--s-5); font-size: 12px;
   background: var(--warn-wash); border-bottom: 1px solid rgba(217,164,65,.3); color: var(--warn);
 }
 
@@ -289,6 +346,43 @@ select.inp { cursor: pointer; }
   background: var(--bg-raised);
   cursor: not-allowed;
 }
+
+/* ── layout primitives ────────────────────────────────────────────────────
+   Every screen used to lay itself out with an inline grid — repeat(5, …),
+   1.55fr 1fr, repeat(6, …) — and an inline style cannot respond to the window,
+   so at phone width the Deal Model ran 341px off the right edge and the
+   Watchlist 411px. These classes carry the same proportions on a desktop and
+   collapse to one column when there is no room for two. */
+
+.screen { display: flex; flex-direction: column; gap: var(--s-3); height: 100%; min-height: 0; }
+.stack  { display: flex; flex-direction: column; gap: var(--s-3); }
+
+.row  { display: flex; align-items: center; }
+.gap  { gap: var(--s-2); }
+.wrap { flex-wrap: wrap; }
+.row .inp { width: auto; min-width: 0; }
+.row-lbl { min-width: 64px; }
+.check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: 12px; color: var(--text-2); cursor: pointer; }
+.check input { accent-color: var(--accent); margin: 0; }
+p.note, div.note { margin: 0; font-size: var(--fs-md); color: var(--text-2); line-height: 1.55; }
+p.warn { margin: 0; font-size: 12px; color: var(--warn); }
+
+/* A wide table scrolls inside its own panel; the page never scrolls sideways. */
+.table-scroll { overflow-x: auto; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-3); flex: 1; min-height: 0; }
+.split.wide-left { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.split.sens { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); height: 100%; }
+.split.one { grid-template-columns: minmax(0, 1fr); }
+
+.form-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-4); }
+.form-grid.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.form-grid.auto { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--s-3); }
+
+.contrib-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-1) var(--s-6); }
+
+.memo-layout { display: flex; height: 100%; min-height: 0; }
+.memo-outline { width: 188px; flex: none; border-right: 1px solid var(--line); padding: var(--s-4) var(--s-3); overflow: auto; }
 
 /* ── waterfall ────────────────────────────────────────────────────────────
    One hue family and a neutral, never a categorical palette: the three keys
@@ -631,3 +725,67 @@ select.inp { cursor: pointer; }
  * deep and so still win on background for pos/neg/warn. */
 button.chip { background: transparent; font: inherit; font-size: 10.5px; cursor: pointer; }
 button.chip:hover { border-color: var(--text-3); }
+
+/* ── responsive ───────────────────────────────────────────────────────────
+   Three widths were checked in a browser: 1440 desktop, 834 tablet, 390 phone.
+   Nothing here hides a control or a column; narrower windows get the same
+   screens restacked. */
+
+@media (max-width: 1180px) {
+  .form-grid, .form-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .split.wide-left, .split.sens { grid-template-columns: minmax(0, 1fr); }
+  .contrib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .content { padding: var(--s-4); }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .screen, .split.sens { height: auto; }
+  .memo-layout { flex-direction: column; height: auto; }
+  .memo-outline { width: auto; max-height: 180px; border-right: 0; border-bottom: 1px solid var(--line); }
+  /* The sheet is a US Letter proof; on a window narrower than the paper it
+     reflows to the window instead of scrolling sideways. Print is untouched:
+     @media print sets its own width. */
+  .desk { padding: var(--s-3); }
+  .sheet { width: 100%; min-height: 0; padding: var(--s-6) var(--s-5); }
+  .sheet .facts, .sheet .headline, .sheet .verdict .tests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  /* The rail becomes a bottom bar: at 390px a 56px side rail took 14% of the
+     width from every table. Same buttons, same order, same active state. */
+  .app { flex-direction: column-reverse; height: 100dvh; }
+  .rail {
+    width: 100%; height: 52px; flex-direction: row; justify-content: flex-start;
+    padding: 0 var(--s-2); gap: 2px; overflow-x: auto;
+    border-right: 0; border-top: 1px solid var(--line);
+  }
+  .rail-mark, .rail-sp { display: none; }
+  .rail-btn { flex: none; width: 40px; height: 40px; }
+  .rail-btn.on::before { left: 9px; right: 9px; top: -6px; bottom: auto; width: auto; height: 2px; border-radius: 0 0 2px 2px; }
+  .rail-div { width: 1px; height: 20px; margin: 0 var(--s-1); }
+  .main { min-height: 0; }
+  .topbar { padding: var(--s-2) var(--s-3); }
+  .topbar-title { flex-basis: 100%; flex-wrap: wrap; row-gap: 2px; }
+  .topbar .sub { flex-basis: 100%; order: 3; }
+  .topbar-tools { margin-left: 0; }
+  .content { padding: var(--s-3); }
+  .form-grid, .form-grid.six { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .contrib-grid { grid-template-columns: minmax(0, 1fr); }
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel-hd { padding: var(--s-2) var(--s-3); }
+  .panel-bd { padding: var(--s-3); }
+  .notice { padding: var(--s-2) var(--s-3); }
+}
+
+/* The browser's own file control is a white system button on a dark panel.
+   Restyled, not replaced: it is still the native input, so keyboard and
+   screen-reader behaviour are the platform's. */
+input[type="file"].inp { height: auto; padding: var(--s-1); width: auto; max-width: 100%; color: var(--text-3); }
+input[type="file"].inp::file-selector-button {
+  height: 24px; margin-right: var(--s-2); padding: 0 var(--s-3);
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px;
+  border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer;
+}
+.row input[type="number"].inp { width: 96px; }
+textarea.inp { height: auto; padding: var(--s-2); resize: vertical; }

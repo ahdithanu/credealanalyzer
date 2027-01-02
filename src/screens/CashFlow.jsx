@@ -58,7 +58,7 @@ export default function CashFlow({ deal }) {
   let cumulative = 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%' }}>
+    <div className="screen">
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <span className="lbl">Cash flow · {mode} · $000s</span>
         <span className="spacer" />

@@ -190,7 +190,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%' }}>
+    <div className="screen">
       {/* Assumption band. Horizontal across the top, per wireframe 1e. */}
       <div className="panel">
         <div className="panel-hd" style={{ gap: '4px' }}>
@@ -217,7 +217,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
             onChange={onPosture}
           />
         </div>
-        <div className="panel-bd" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0,1fr))', gap: '14px' }}>
+        <div className="panel-bd form-grid">
           {FIELDS[group].map((spec) => (
             <Field
               key={spec.f}
@@ -242,7 +242,7 @@ export default function DealModel({ deal, onChange, posture, onPosture, onOpenRe
         <div className="dim2" style={{ fontSize: '10.5px', marginTop: '-6px' }}>{IRR_FOOTNOTE}</div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: posture === 'grid' ? '1fr' : '1.55fr 1fr', gap: '12px', flex: 1, minHeight: 0 }}>
+      <div className={`split ${posture === 'grid' ? 'one' : 'wide-left'}`}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minHeight: 0 }}>
           <Panel
             title="Sources & uses"

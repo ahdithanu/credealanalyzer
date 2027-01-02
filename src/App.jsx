@@ -26,17 +26,19 @@ import LiveDocumentReview from './screens/LiveDocumentReview';
 import LoanWatchlist from './screens/LoanWatchlist';
 import { loadWatchlist, saveWatchlist } from './lib/watchlistStore';
 
+// Grouped by the job each screen does, in the rail's existing order: the
+// groups only draw a divider between runs, so no destination moves.
 const VIEWS = [
-  { key: 'pipeline', label: 'Pipeline',     Icon: List },
-  { key: 'model',    label: 'Deal Model',   Icon: Calculator },
-  { key: 'cashflow', label: 'Cash Flow',    Icon: Table },
-  { key: 'waterfall', label: 'Waterfall',   Icon: Split },
-  { key: 'sensitivity', label: 'Sensitivity', Icon: TrendingUp },
-  { key: 'market',   label: 'Market Intel', Icon: Map },
-  { key: 'memo',     label: 'IC Memo',      Icon: FileText },
+  { key: 'pipeline', label: 'Pipeline',     Icon: List,        group: 'portfolio' },
+  { key: 'model',    label: 'Deal Model',   Icon: Calculator,  group: 'underwrite' },
+  { key: 'cashflow', label: 'Cash Flow',    Icon: Table,       group: 'underwrite' },
+  { key: 'waterfall', label: 'Waterfall',   Icon: Split,       group: 'underwrite' },
+  { key: 'sensitivity', label: 'Sensitivity', Icon: TrendingUp, group: 'underwrite' },
+  { key: 'market',   label: 'Market Intel', Icon: Map,         group: 'underwrite' },
+  { key: 'memo',     label: 'IC Memo',      Icon: FileText,    group: 'committee' },
   // Research, not underwriting. Last in the rail and reachable with no deal
   // selected, because an off-market lead has no deal to select.
-  { key: 'watchlist', label: 'Loan Watchlist', Icon: CalendarClock },
+  { key: 'watchlist', label: 'Loan Watchlist', Icon: CalendarClock, group: 'research' },
 ];
 
 /** Role decides the landing screen: analysts model, VPs triage. */
@@ -285,43 +287,54 @@ export default function App({ documentReview = null } = {}) {
 
   return (
     <div className="app">
-      <nav className="rail">
-        <div className="rail-mark" title="CRE Deal Analyzer">CRE</div>
-        {VIEWS.map(({ key, label, Icon }) => (
-          <button
-            key={key}
-            className={`rail-btn ${view === key ? 'on' : ''}`}
-            title={label}
-            onClick={() => setView(key)}
-          >
-            <Icon size={16} />
-          </button>
+      <nav className="rail" aria-label="Screens">
+        <div className="rail-mark" title="CRE Deal Analyzer" aria-hidden="true">CRE</div>
+        {VIEWS.map(({ key, label, Icon, group }, i) => (
+          <React.Fragment key={key}>
+            {i > 0 && VIEWS[i - 1].group !== group && <span className="rail-div" aria-hidden="true" />}
+            <button
+              className={`rail-btn ${view === key ? 'on' : ''}`}
+              title={label}
+              aria-label={label}
+              aria-current={view === key ? 'page' : undefined}
+              onClick={() => setView(key)}
+            >
+              <Icon size={16} aria-hidden="true" />
+            </button>
+          </React.Fragment>
         ))}
         {(documentReview || reviewTarget) && (
-          <button
-            className={`rail-btn ${view === 'documents' ? 'on' : ''}`}
-            title="Document review"
-            onClick={() => setView('documents')}
-          >
-            <FileSearch size={16} />
-          </button>
+          <>
+            <span className="rail-div" aria-hidden="true" />
+            <button
+              className={`rail-btn ${view === 'documents' ? 'on' : ''}`}
+              title="Document review"
+              aria-label="Document review"
+              aria-current={view === 'documents' ? 'page' : undefined}
+              onClick={() => setView('documents')}
+            >
+              <FileSearch size={16} aria-hidden="true" />
+            </button>
+          </>
         )}
         <span className="rail-sp" />
-        <button className="rail-btn" title="New deal" onClick={newDeal}><Plus size={16} /></button>
+        <button className="rail-btn" title="New deal" aria-label="New deal" onClick={newDeal}><Plus size={16} aria-hidden="true" /></button>
       </nav>
 
       <div className="main">
         <header className="topbar">
-          <h1>{view === 'pipeline' ? 'Pipeline' : showDocuments ? 'Document review' : selected?.name ?? 'Deal Model'}</h1>
-          {view !== 'pipeline' && selected && (
-            <span className="sub">
-              {selected.location} · {propertyTypes[selected.propertyType]?.name} · {selected.program}
-            </span>
-          )}
-          {view !== 'pipeline' && selected && (
-            <span className="chip">{selected.stage}</span>
-          )}
-          <span className="spacer" />
+          <div className="topbar-title">
+            <h1>{view === 'pipeline' ? 'Pipeline' : showDocuments ? 'Document review' : selected?.name ?? 'Deal Model'}</h1>
+            {view !== 'pipeline' && selected && (
+              <span className="sub" title={`${selected.location} · ${propertyTypes[selected.propertyType]?.name} · ${selected.program}`}>
+                {selected.location} · {propertyTypes[selected.propertyType]?.name} · {selected.program}
+              </span>
+            )}
+            {view !== 'pipeline' && selected && (
+              <span className="chip">{selected.stage}</span>
+            )}
+          </div>
+          <div className="topbar-tools">
           {session.status === 'authenticated' && (
             // Which firm's data is on screen, stated at all times. On a shared
             // machine, or for a consultant with access to two clients, "whose
@@ -332,7 +345,7 @@ export default function App({ documentReview = null } = {}) {
                 type="button"
                 className="linkish"
                 onClick={session.signOut}
-                style={{ marginLeft: '8px' }}
+                style={{ marginLeft: 'var(--s-2)' }}
               >
                 Sign out
               </button>
@@ -340,8 +353,8 @@ export default function App({ documentReview = null } = {}) {
           )}
           {deals.length > 1 && view !== 'pipeline' && (
             <select
-              className="inp"
-              style={{ width: 'auto', height: '26px', fontSize: '11.5px' }}
+              className="inp compact"
+              aria-label="Deal"
               value={selected?.id ?? ''}
               onChange={(e) => setSelectedId(Number(e.target.value))}
             >
@@ -349,8 +362,8 @@ export default function App({ documentReview = null } = {}) {
             </select>
           )}
           <select
-            className="inp"
-            style={{ width: 'auto', height: '26px', fontSize: '11.5px' }}
+            className="inp compact"
+            aria-label="Role"
             value={role}
             onChange={(e) => switchRole(e.target.value)}
           >
@@ -362,6 +375,7 @@ export default function App({ documentReview = null } = {}) {
           <button className="btn primary" onClick={newDeal}>
             <Plus size={13} /> New deal
           </button>
+          </div>
         </header>
 
         {notices.map((text) => (

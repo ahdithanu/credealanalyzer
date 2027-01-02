@@ -144,7 +144,7 @@ export default function Pipeline({ deals, onOpen, onExport }) {
     setSort((cur) => (cur.key === key ? { key, dir: -cur.dir } : { key, dir: -1 }));
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '100%' }}>
+    <div className="screen">
       {/* Portfolio line — small type, no oversized KPI tiles. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '28px', flexWrap: 'wrap' }}>
         <Stat k="Equity deployed" v={money(totalEquity)} note={equityCoverage} />

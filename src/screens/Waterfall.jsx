@@ -185,7 +185,7 @@ export default function Waterfall({ deal, onChange }) {
     });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%' }}>
+    <div className="screen">
       <StructureBand
         cfg={cfg}
         setCfg={setCfg}
@@ -281,8 +281,7 @@ function StructureBand({
       </div>
 
       <div
-        className="panel-bd"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0,1fr))', gap: '14px' }}
+        className="panel-bd form-grid six"
       >
         <div className="field">
           <label>Preferred return <span className="dim2">(%)</span></label>
@@ -501,7 +500,7 @@ function Outcome({ result, model }) {
     <>
       <MetricStrip items={metrics} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.45fr 1fr', gap: '12px', flex: 1, minHeight: 0 }}>
+      <div className="split wide-left">
         <Panel
           title="Distribution tiers"
           right={<span className="dim" style={{ fontSize: '11px' }}>{brief(totals.distributions)} distributed · {result.periods.length} monthly periods</span>}

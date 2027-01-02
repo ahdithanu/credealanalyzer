@@ -211,11 +211,11 @@ export default function LoanWatchlist({
     && Boolean(form.address.trim() || form.parcelId.trim());
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '100%' }}>
+    <div className="screen">
       <Panel
         title="Loan maturity watchlist"
         right={(
-          <span className="row gap">
+          <span className="row gap wrap">
             <label className="lbl" htmlFor="wl-asof">As of</label>
             <input
               className="inp"
@@ -224,7 +224,7 @@ export default function LoanWatchlist({
               value={asOf}
               onChange={(e) => setAsOf(e.target.value)}
             />
-            <button type="button" className="btn" onClick={() => setForm({ ...EMPTY_LOAN })}>Add record</button>
+            <button type="button" className="btn primary" onClick={() => setForm({ ...EMPTY_LOAN })}>Add record</button>
             <button type="button" className="btn" onClick={() => offer('watchlist-template.csv', csvTemplate())}>
               Download template
             </button>
@@ -248,6 +248,7 @@ export default function LoanWatchlist({
       </Panel>
 
       <Panel title="Filters">
+        <div className="stack">
         <div className="row gap wrap">
           <button
             type="button"
@@ -258,7 +259,7 @@ export default function LoanWatchlist({
             {OHIO_PILOT.label}
           </button>
           <span className="spacer" />
-          <label>
+          <label className="check">
             <input
               type="checkbox"
               checked={filters.includeInactive}
@@ -269,6 +270,7 @@ export default function LoanWatchlist({
         </div>
 
         <div className="row gap wrap">
+          <span className="lbl row-lbl">Window</span>
           {BUCKET_ORDER.map((b) => (
             <button
               key={b}
@@ -282,6 +284,7 @@ export default function LoanWatchlist({
         </div>
 
         <div className="row gap wrap">
+          <span className="lbl row-lbl">Evidence</span>
           {[EVIDENCE.DOCUMENTED, EVIDENCE.UNCONFIRMED, EVIDENCE.NONE].map((e) => (
             <button
               key={e}
@@ -295,7 +298,7 @@ export default function LoanWatchlist({
         </div>
 
         <div className="row gap wrap">
-          <label htmlFor="wl-state">State</label>
+          <label className="lbl row-lbl" htmlFor="wl-state">State</label>
           <select
             className="inp"
             id="wl-state"
@@ -306,7 +309,7 @@ export default function LoanWatchlist({
             {states.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
 
-          <label htmlFor="wl-county">County</label>
+          <label className="lbl" htmlFor="wl-county">County</label>
           <select
             className="inp"
             id="wl-county"
@@ -317,7 +320,7 @@ export default function LoanWatchlist({
             {counties.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
 
-          <label htmlFor="wl-min">Units</label>
+          <label className="lbl" htmlFor="wl-min">Units</label>
           <input
             className="inp"
             id="wl-min"
@@ -335,9 +338,11 @@ export default function LoanWatchlist({
             onChange={(e) => { setPreset(null); setFilters((f) => ({ ...f, maxUnits: e.target.value === '' ? null : Number(e.target.value) })); }}
           />
         </div>
+        </div>
       </Panel>
 
       <Panel title={`${visible.length} of ${rows.length} loans`} flush>
+        <div className="table-scroll">
         <table className="grid">
           <thead>
             <tr>
@@ -432,11 +437,12 @@ export default function LoanWatchlist({
             )}
           </tbody>
         </table>
+        </div>
       </Panel>
 
       {form && (
         <Panel title="Add a record">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+          <div className="form-grid auto">
             {[
               ['address', 'Property address'],
               ['state', 'State'],
@@ -490,6 +496,7 @@ export default function LoanWatchlist({
       )}
 
       <Panel title="Import CSV">
+        <div className="stack">
         <div className="row gap wrap">
           <input className="inp" type="file" accept=".csv,text/csv" aria-label="Import a watchlist CSV" onChange={onFile} />
         </div>
@@ -507,6 +514,7 @@ export default function LoanWatchlist({
           <button type="button" className="btn" disabled={!importText.trim()} onClick={() => runImport(importText)}>
             Import pasted rows
           </button>
+        </div>
         </div>
 
         {fileError && <p className="warn">{fileError}</p>}
